@@ -18,6 +18,7 @@ import { Card } from "../components/ui/Card";
 import { Chip } from "../components/ui/Chip";
 import { IconChevron, IconSpark } from "../components/ui/Icons";
 import { ReadingGoalForm } from "../components/ui/ReadingGoalForm";
+import { useOptionalAccount } from "../data/accountContext";
 import { useAppLock } from "../data/appLockContext";
 import { scheduleDailyReminder } from "../services/notificationService";
 import { getAppSetting, setAppSetting } from "../data/db";
@@ -29,6 +30,7 @@ type ReminderFeedback = {
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const account = useOptionalAccount();
   const { enabled, busy, capability, authError, updateEnabled } = useAppLock();
 
   const [reminderFeedback, setReminderFeedback] = useState<ReminderFeedback | null>(null);
@@ -268,6 +270,35 @@ export default function SettingsScreen() {
               </Text>
             ) : null}
           </Card>
+
+          {account?.user ? (
+            <Card tone="surface" style={styles.sectionCard}>
+              <View style={styles.cardHeaderRow}>
+                <Chip
+                  label="Akun"
+                  tone="mint"
+                  icon={<IconSpark size={12} color={colors.mintInk} />}
+                />
+              </View>
+              <Text style={styles.sectionTitle}>{account.user.name}</Text>
+              <Text style={styles.sectionDesc}>{account.user.email}</Text>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.logoutButton,
+                  account.busy && styles.disabled,
+                  pressed && !account.busy && styles.pressed,
+                ]}
+                onPress={() => void account.logout()}
+                disabled={account.busy}
+                accessibilityRole="button"
+                accessibilityLabel="Keluar dari akun"
+              >
+                <Text style={styles.logoutButtonText}>
+                  {account.busy ? "Keluar..." : "Keluar"}
+                </Text>
+              </Pressable>
+            </Card>
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -462,5 +493,19 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.75,
+  },
+  logoutButton: {
+    backgroundColor: colors.coralTint,
+    borderWidth: 1.5,
+    borderColor: colors.coral,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    alignItems: "center",
+  },
+  logoutButtonText: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    color: colors.coralInk,
   },
 });

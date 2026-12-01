@@ -1,4 +1,5 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -10,8 +11,13 @@ import { IconBook, IconChevron, IconGear, IconPlay, IconSpark } from "../../comp
 import { InteractiveMascot } from "../../components/ui/InteractiveMascot";
 import { ProgressRing } from "../../components/ui/ProgressRing";
 import { getBookById, TOTAL_CHAPTERS } from "../../data/canon";
+import { useOptionalAccount } from "../../data/accountContext";
 import { useBibleData } from "../../data/bibleContext";
 import { useProgress } from "../../data/progressContext";
+import {
+  loadChapterVerseProgress,
+  type ChapterVerseProgress,
+} from "../../data/verseHighlightRepository";
 import { completedCount, nextMilestone } from "../../domain/progress";
 import { colors, fonts, radius } from "../../theme/colors";
 import { formatNumber as fmt, formatPercent } from "../../utils/formatters";
@@ -34,11 +40,34 @@ function relDate(iso: string): string {
 export default function HomeScreen() {
   const router = useRouter();
   const bible = useBibleData();
+  const account = useOptionalAccount();
   const { lastRead, completed } = useProgress();
   const doneCount = completedCount(completed);
   const book = lastRead ? getBookById(bible, lastRead.bookId) : null;
   const next = nextMilestone(doneCount);
   const pct = formatPercent(doneCount, TOTAL_CHAPTERS);
+  const firstName = account?.user?.name.trim().split(/\s+/)[0];
+  const [lastReadVerses, setLastReadVerses] = useState<ChapterVerseProgress | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!lastRead) {
+        setLastReadVerses(null);
+        return;
+      }
+      let active = true;
+      loadChapterVerseProgress(lastRead.bookId, lastRead.chapter)
+        .then((progress) => {
+          if (active) setLastReadVerses(progress);
+        })
+        .catch(() => {
+          if (active) setLastReadVerses(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [lastRead]),
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
@@ -57,7 +86,9 @@ export default function HomeScreen() {
 
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.greeting}>{greeting()}!</Text>
+            <Text style={styles.greeting}>
+              {firstName ? `${greeting()}, ${firstName}!` : `${greeting()}!`}
+            </Text>
             <Text style={styles.title}>{lastRead ? "Senang bertemu lagi." : "Yuk, mulai membaca."}</Text>
             <Text style={styles.subtitle}>
               {lastRead
@@ -76,7 +107,14 @@ export default function HomeScreen() {
               <View style={styles.cardText}>
                 <Chip label="Lanjutkan membaca" tone="gold" icon={<IconPlay size={12} color={colors.goldText} />} />
                 <Text style={styles.heroName}>{book.name}</Text>
-                <Text style={styles.heroChapter}>Pasal {lastRead.chapter}</Text>
+                <Text style={styles.heroChapter}>
+                  Pasal {lastRead.chapter}
+                  {lastReadVerses
+                    ? lastReadVerses.total > 0
+                      ? ` · ${lastReadVerses.read}/${lastReadVerses.total} ayat dibaca`
+                      : ` · ${lastReadVerses.read} ayat dibaca`
+                    : ""}
+                </Text>
                 <Text style={styles.heroMeta}>Terakhir dibuka {relDate(lastRead.openedAt)}</Text>
               </View>
             </View>

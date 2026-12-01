@@ -53,7 +53,7 @@ function MenoTabBar({ state, navigation }: TabBarProps) {
 
 export default function TabLayout() {
   return (
-    <Tabs tabBar={(props) => <MenoTabBar {...props} />} screenOptions={{ headerShown: false }}>
+    <Tabs backBehavior="history" tabBar={(props) => <MenoTabBar {...props} />} screenOptions={{ headerShown: false }}>
       <Tabs.Screen name="index" options={{ title: "Baca" }} />
       <Tabs.Screen name="progress" options={{ title: "Kemajuan" }} />
       <Tabs.Screen name="library" options={{ title: "Pilih kitab", href: null }} />

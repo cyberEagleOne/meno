@@ -42,7 +42,14 @@ export function Button({
       ]}
     >
       {icon}
-      <Text style={[styles.label, variant === "text" && styles.textLabel, disabled && styles.disabledLabel]}>
+      <Text
+        style={[
+          styles.label,
+          variant === "secondary" && styles.secondaryLabel,
+          variant === "text" && styles.textLabel,
+          disabled && styles.disabledLabel,
+        ]}
+      >
         {children}
       </Text>
     </Pressable>
@@ -91,6 +98,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 20,
     color: colors.ivory,
+  },
+  secondaryLabel: {
+    color: colors.indigo,
   },
   textLabel: {
     color: colors.inkMuted,

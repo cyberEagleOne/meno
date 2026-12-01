@@ -14,8 +14,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useEffect, type ReactNode } from "react";
 
 import { AppLockScreen } from "../components/ui/AppLockScreen";
+import { AuthScreen } from "../components/ui/AuthScreen";
 import { Button } from "../components/ui/Button";
 import { StateMessage } from "../components/ui/StateMessage";
+import { AccountProvider, useAccount } from "../data/accountContext";
 import { AppLockProvider, useAppLock } from "../data/appLockContext";
 import { BibleProvider, useBible } from "../data/bibleContext";
 import { ProgressProvider, useProgress } from "../data/progressContext";
@@ -72,13 +74,17 @@ export default function RootLayout() {
           <BibleGate>
             <AppLockProvider>
               <AppLockGate>
-                <StatusBar style="dark" />
-                <Stack screenOptions={{ contentStyle: { backgroundColor: colors.ivory }, headerShown: false }}>
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen name="reader/[book]/[chapter]" />
-                  <Stack.Screen name="random-chapter" />
-                  <Stack.Screen name="settings" />
-                </Stack>
+                <AccountProvider>
+                  <AccountGate>
+                    <StatusBar style="dark" />
+                    <Stack screenOptions={{ contentStyle: { backgroundColor: colors.ivory }, headerShown: false }}>
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="reader/[book]/[chapter]" />
+                      <Stack.Screen name="random-chapter" />
+                      <Stack.Screen name="settings" />
+                    </Stack>
+                  </AccountGate>
+                </AccountProvider>
               </AppLockGate>
             </AppLockProvider>
           </BibleGate>
@@ -193,6 +199,40 @@ function AppLockGate({ children }: { children: ReactNode }) {
   }
 
   if (locked) return <AppLockScreen />;
+  return children;
+}
+
+/** Shows the login / sign-up screen when no local account is signed in. */
+function AccountGate({ children }: { children: ReactNode }) {
+  const { status, user, retry } = useAccount();
+
+  if (status === "error") {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+        <View style={styles.centre}>
+          <StateMessage
+            tone="error"
+            title="Gagal memuat akun"
+            body="Sesi akun lokal belum bisa dibaca. Coba lagi."
+            action={<Button onPress={retry}>Coba lagi</Button>}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (status === "loading") {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+        <View style={styles.centre} accessibilityRole="progressbar" accessibilityLabel="Menyiapkan akun">
+          <ActivityIndicator size="large" color={colors.indigo} />
+          <Text style={styles.loadingText}>Menyiapkan akun…</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!user) return <AuthScreen />;
   return children;
 }
 

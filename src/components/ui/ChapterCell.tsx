@@ -7,13 +7,28 @@ interface ChapterCellProps {
   n: number;
   done: boolean;
   current: boolean;
+  readVerses?: number;
+  totalVerses?: number;
   onPress: () => void;
 }
 
 // Circular chapter node. State is shown by fill, ring, number AND a badge/marker,
 // never colour alone.
-export function ChapterCell({ n, done, current, onPress }: ChapterCellProps) {
-  const label = `Pasal ${n}${done ? ", selesai" : ""}${current ? ", terakhir dibaca" : ""}`;
+export function ChapterCell({
+  n,
+  done,
+  current,
+  readVerses = 0,
+  totalVerses = 0,
+  onPress,
+}: ChapterCellProps) {
+  const partial = !done && readVerses > 0;
+  const verseSummary = partial
+    ? totalVerses > 0
+      ? `, ${readVerses} dari ${totalVerses} ayat dibaca`
+      : `, ${readVerses} ayat dibaca`
+    : "";
+  const label = `Pasal ${n}${done ? ", selesai" : ""}${verseSummary}${current ? ", terakhir dibaca" : ""}`;
   return (
     <Pressable
       onPress={onPress}
@@ -26,11 +41,20 @@ export function ChapterCell({ n, done, current, onPress }: ChapterCellProps) {
           styles.cell,
           done && styles.done,
           current && !done && styles.current,
+          partial && !current && styles.partial,
           done && current && styles.currentDoneRing,
-          !done && !current && styles.upcoming,
+          !done && !current && !partial && styles.upcoming,
         ]}
       >
-        <Text style={[styles.number, (done || current) && styles.numberContrast]}>{n}</Text>
+        <Text
+          style={[
+            styles.number,
+            partial && !current && styles.numberPartial,
+            (done || current) && styles.numberContrast,
+          ]}
+        >
+          {n}
+        </Text>
         {done ? (
           <View style={styles.badge}>
             <IconCheck size={11} color={colors.gold} />
@@ -40,6 +64,11 @@ export function ChapterCell({ n, done, current, onPress }: ChapterCellProps) {
           <View style={[styles.marker, done ? styles.markerDone : styles.markerCurrent]} />
         ) : null}
       </View>
+      {partial ? (
+        <Text style={styles.verseProgress}>
+          {totalVerses > 0 ? `${readVerses}/${totalVerses}` : `${readVerses} ay`}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -65,6 +94,11 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.divider,
   },
+  partial: {
+    backgroundColor: colors.mintTint,
+    borderWidth: 2,
+    borderColor: colors.mint,
+  },
   done: {
     backgroundColor: colors.gold,
   },
@@ -82,8 +116,18 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: colors.indigo,
   },
+  numberPartial: {
+    color: colors.mintInk,
+  },
   numberContrast: {
     color: colors.ivory,
+  },
+  verseProgress: {
+    marginTop: 4,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.mintInk,
   },
   badge: {
     position: "absolute",

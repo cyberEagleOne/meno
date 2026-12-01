@@ -4,8 +4,10 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
+  BackHandler,
   Easing,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -21,6 +23,11 @@ import { StateMessage } from "../../../components/ui/StateMessage";
 import { VerseRow } from "../../../components/ui/VerseRow";
 import { useBible, useBibleData } from "../../../data/bibleContext";
 import { useProgress } from "../../../data/progressContext";
+import {
+  loadChapterHighlights,
+  saveChapterVerseTotal,
+  setVerseHighlight,
+} from "../../../data/verseHighlightRepository";
 import { triggerSuccessHaptic } from "../../../services/hapticService";
 import {
   getBook,
@@ -33,6 +40,7 @@ import type { Chapter, ChapterLocation, Verse } from "../../../domain/types";
 import { colors, fonts, radius } from "../../../theme/colors";
 
 const CHEERS = ["Mantap!", "Bagus sekali!", "Satu pasal tuntas!", "Pelan tapi pasti!"];
+const EMPTY_HIGHLIGHTS: number[] = [];
 
 const BURST = Array.from({ length: 10 }, (_, i) => {
   const a = (i / 10) * Math.PI * 2;
@@ -120,6 +128,10 @@ export default function ReaderScreen() {
     loadedChapter?.key === chapterKey ? loadedChapter.status : "loading";
   const [fontSizeIdx, setFontSizeIdx] = useState(1);
   const activeFont = FONT_SIZES[fontSizeIdx];
+  const [highlightedVerses, setHighlightedVerses] = useState<{
+    key: string;
+    verses: number[];
+  }>({ key: "", verses: [] });
 
   const [toastKey, setToastKey] = useState<string | null>(null);
   const [completionPending, setCompletionPending] = useState(false);
@@ -144,7 +156,7 @@ export default function ReaderScreen() {
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()
       .then(setReduceMotion)
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -162,6 +174,9 @@ export default function ReaderScreen() {
     loadChapter(bookId, chapterNumber)
       .then((loaded) => {
         if (cancelled) return;
+        if (loaded && loaded.verses.length > 0) {
+          saveChapterVerseTotal(bookId, chapterNumber, loaded.verses.length).catch(() => {});
+        }
         setLoadedChapter({
           key: chapterKey,
           chapter: loaded,
@@ -177,6 +192,56 @@ export default function ReaderScreen() {
       cancelled = true;
     };
   }, [bookId, chapterNumber, chapterKey, book, chapterMeta, loadChapter, loadAttempt]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!book || !chapterMeta) return;
+
+    loadChapterHighlights(bookId, chapterNumber)
+      .then((verses) => {
+        if (!cancelled) {
+          setHighlightedVerses({ key: chapterKey, verses });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHighlightedVerses({ key: chapterKey, verses: [] });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bookId, chapterNumber, chapterKey, book, chapterMeta]);
+
+  const activeHighlights =
+    highlightedVerses.key === chapterKey ? highlightedVerses.verses : EMPTY_HIGHLIGHTS;
+  const lastMarkedVerse =
+    activeHighlights.length > 0 ? activeHighlights[activeHighlights.length - 1] : null;
+  const totalChapterVerses = chapter?.verses.length ?? 0;
+
+  const jumpToLastMarked = useCallback(() => {
+    if (!chapter || lastMarkedVerse === null) return;
+    const index = chapter.verses.findIndex((v) => v.number === lastMarkedVerse);
+    if (index < 0) return;
+    scrollRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.25 });
+  }, [chapter, lastMarkedVerse]);
+
+  const toggleVerseHighlight = useCallback(
+    (verseNumber: number) => {
+      const currentlyHighlighted = activeHighlights.includes(verseNumber);
+      const nextHighlighted = !currentlyHighlighted;
+      const nextVerses = nextHighlighted
+        ? [...activeHighlights, verseNumber].sort((a, b) => a - b)
+        : activeHighlights.filter((v) => v !== verseNumber);
+
+      setHighlightedVerses({ key: chapterKey, verses: nextVerses });
+      setVerseHighlight(bookId, chapterNumber, verseNumber, nextHighlighted).catch(() => {
+        setHighlightedVerses({ key: chapterKey, verses: activeHighlights });
+      });
+    },
+    [activeHighlights, bookId, chapterKey, chapterNumber],
+  );
 
   // Route replaced in place: clear the restore latch and snap to the top
   // before the new chapter lays out, so a stale offset never survives into
@@ -233,6 +298,34 @@ export default function ReaderScreen() {
       params: { book: location.bookId, chapter: String(location.chapterNumber) },
     });
   };
+
+  const goBackToChapters = useCallback(() => {
+    if (!book) {
+      router.back();
+      return;
+    }
+    if (router.canDismiss?.()) {
+      router.dismissAll();
+      router.navigate({
+        pathname: "/chapters/[book]",
+        params: { book: book.id },
+      });
+      return;
+    }
+    router.replace({
+      pathname: "/chapters/[book]",
+      params: { book: book.id },
+    });
+  }, [book, router]);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || typeof BackHandler?.addEventListener !== "function") return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      goBackToChapters();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [goBackToChapters]);
 
   const performCompletion = async (
     done: boolean,
@@ -311,7 +404,7 @@ export default function ReaderScreen() {
       <Stack.Screen options={{ title: `${book.name} ${chapterNumber}` }} />
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 4) }]}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={goBackToChapters}
           accessibilityRole="button"
           accessibilityLabel="Kembali"
           style={({ pressed }) => [styles.back, pressed && styles.backPressed]}
@@ -347,6 +440,7 @@ export default function ReaderScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         data={chapter?.verses ?? []}
+        extraData={activeHighlights}
         keyExtractor={(verse) => String(verse.number)}
         renderItem={({ item }) => (
           <View style={styles.verseLine}>
@@ -354,6 +448,8 @@ export default function ReaderScreen() {
               verse={item}
               fontSize={activeFont.size}
               lineHeight={activeFont.lineHeight}
+              highlighted={activeHighlights.includes(item.number)}
+              onPress={() => toggleVerseHighlight(item.number)}
             />
           </View>
         )}
@@ -365,6 +461,21 @@ export default function ReaderScreen() {
               {bible.translation.shortName} · {bible.translation.longName}
               {bible.translation.copyright ? ` · © ${bible.translation.copyright}` : ""}
             </Text>
+            <Text style={styles.highlightHint}>
+              {totalChapterVerses > 0 && activeHighlights.length > 0
+                ? `${activeHighlights.length} / ${totalChapterVerses} ayat dibaca (${Math.round((activeHighlights.length / totalChapterVerses) * 100)}%)`
+                : "Ketuk ayat untuk menandai yang sudah dibaca."}
+            </Text>
+            {lastMarkedVerse !== null && !done ? (
+              <Pressable
+                onPress={jumpToLastMarked}
+                accessibilityRole="button"
+                accessibilityLabel={`Lanjut ke ayat ${lastMarkedVerse}`}
+                style={({ pressed }) => [styles.jumpPill, pressed && styles.jumpPillPressed]}
+              >
+                <Text style={styles.jumpPillText}>Lanjut ke ayat {lastMarkedVerse} ↓</Text>
+              </Pressable>
+            ) : null}
           </>
         }
         ListEmptyComponent={
@@ -397,6 +508,12 @@ export default function ReaderScreen() {
         onScroll={onScroll}
         scrollEventThrottle={100}
         onContentSizeChange={onContentSizeChange}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          scrollRef.current?.scrollToOffset({
+            offset: Math.max(0, index * averageItemLength),
+            animated: true,
+          });
+        }}
         initialNumToRender={20}
         maxToRenderPerBatch={10}
         windowSize={5}
@@ -418,38 +535,38 @@ export default function ReaderScreen() {
             {reduceMotion
               ? null
               : BURST.map((dot, i) => (
-                  <Animated.View
-                    key={i}
-                    pointerEvents="none"
-                    style={[
-                      styles.burstDot,
-                      {
-                        backgroundColor: dot.color,
-                        opacity: burst.interpolate({
-                          inputRange: [0, 0.7, 1],
-                          outputRange: [1, 1, 0],
-                        }),
-                        transform: [
-                          {
-                            translateX: burst.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0, dot.dx],
-                            }),
-                          },
-                          {
-                            translateY: burst.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0, dot.dy],
-                            }),
-                          },
-                          {
-                            scale: burst.interpolate({ inputRange: [0, 1], outputRange: [1, 0.4] }),
-                          },
-                        ],
-                      },
-                    ]}
-                  />
-                ))}
+                <Animated.View
+                  key={i}
+                  pointerEvents="none"
+                  style={[
+                    styles.burstDot,
+                    {
+                      backgroundColor: dot.color,
+                      opacity: burst.interpolate({
+                        inputRange: [0, 0.7, 1],
+                        outputRange: [1, 1, 0],
+                      }),
+                      transform: [
+                        {
+                          translateX: burst.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0, dot.dx],
+                          }),
+                        },
+                        {
+                          translateY: burst.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0, dot.dy],
+                          }),
+                        },
+                        {
+                          scale: burst.interpolate({ inputRange: [0, 1], outputRange: [1, 0.4] }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              ))}
           </Animated.View>
         ) : done ? (
           <View style={styles.statusWrap} accessibilityLiveRegion="polite" accessibilityLabel="Pasal selesai">
@@ -625,6 +742,31 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     marginTop: 4,
     marginBottom: 4,
+  },
+  highlightHint: {
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.goldText,
+    marginBottom: 8,
+  },
+  jumpPill: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.goldTint,
+    borderWidth: 1.5,
+    borderColor: colors.gold,
+    borderRadius: radius.full,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginBottom: 16,
+  },
+  jumpPillPressed: {
+    opacity: 0.75,
+  },
+  jumpPillText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.goldText,
   },
   chapterState: {
     paddingVertical: 40,

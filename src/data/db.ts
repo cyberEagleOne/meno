@@ -46,6 +46,27 @@ export async function initProgressDb(): Promise<void> {
         value TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS verse_highlights (
+        book_id TEXT NOT NULL,
+        chapter INTEGER NOT NULL,
+        verse INTEGER NOT NULL,
+        highlighted_at TEXT NOT NULL,
+        PRIMARY KEY (book_id, chapter, verse)
+      );
+      CREATE TABLE IF NOT EXISTS chapter_verse_totals (
+        book_id TEXT NOT NULL,
+        chapter INTEGER NOT NULL,
+        total_verses INTEGER NOT NULL,
+        PRIMARY KEY (book_id, chapter)
+      );
     `);
     logger.info("DATABASE", "sqlite_init_success");
   } catch (err: unknown) {

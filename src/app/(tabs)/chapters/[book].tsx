@@ -1,4 +1,5 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -17,6 +18,10 @@ import {
 } from "../../../data/canon";
 import { useBibleData } from "../../../data/bibleContext";
 import { useProgress } from "../../../data/progressContext";
+import {
+  loadBookVerseProgress,
+  type ChapterVerseProgress,
+} from "../../../data/verseHighlightRepository";
 import { doneInBook, isCompleted } from "../../../domain/progress";
 import { colors, fonts } from "../../../theme/colors";
 import { calculatePercentNumber as pctNum } from "../../../utils/formatters";
@@ -28,6 +33,24 @@ export default function ChaptersScreen() {
   const bookId = params.book;
   const book = getBookById(bible, bookId);
   const { completed, lastRead } = useProgress();
+  const [verseProgress, setVerseProgress] = useState<Record<number, ChapterVerseProgress>>({});
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!book) return;
+      let active = true;
+      loadBookVerseProgress(book.id)
+        .then((progress) => {
+          if (active) setVerseProgress(progress);
+        })
+        .catch(() => {
+          if (active) setVerseProgress({});
+        });
+      return () => {
+        active = false;
+      };
+    }, [book]),
+  );
 
   if (!book) {
     return (
@@ -40,6 +63,9 @@ export default function ChaptersScreen() {
 
   const chapters = book.chapters.map((c) => c.number);
   const done = doneInBook(completed, book.id, book.chapters.length);
+  const partialCount = chapters.filter(
+    (n) => !isCompleted(completed, book.id, n) && (verseProgress[n]?.read ?? 0) > 0,
+  ).length;
   const full = done === book.chapters.length;
   const t = testamentOf(book);
   const ink = t === "PL" ? colors.mintInk : colors.lavenderInk;
@@ -60,6 +86,7 @@ export default function ChaptersScreen() {
             <Text style={styles.heroName}>{book.name}</Text>
             <Text style={styles.heroMeta}>
               {book.chapters.length} pasal · {done} selesai
+              {partialCount > 0 ? ` · ${partialCount} sebagian` : ""}
             </Text>
           </View>
           {full ? <Mascot pose="happy" size={64} /> : null}
@@ -91,6 +118,8 @@ export default function ChaptersScreen() {
                   n={n}
                   done={isCompleted(completed, book.id, n)}
                   current={lastRead?.bookId === book.id && lastRead.chapter === n}
+                  readVerses={verseProgress[n]?.read}
+                  totalVerses={verseProgress[n]?.total}
                   onPress={() =>
                     router.push({
                       pathname: "/reader/[book]/[chapter]",
@@ -109,6 +138,10 @@ export default function ChaptersScreen() {
               <IconCheck size={7} color={colors.gold} />
             </View>
             <Text style={styles.legendText}>Selesai</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={styles.legendPartial} />
+            <Text style={styles.legendText}>Sebagian dibaca</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={styles.legendCurrent} />
@@ -198,6 +231,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
     alignItems: "center",
     justifyContent: "center",
+  },
+  legendPartial: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.mintTint,
+    borderWidth: 2,
+    borderColor: colors.mint,
   },
   legendCurrent: {
     width: 20,
