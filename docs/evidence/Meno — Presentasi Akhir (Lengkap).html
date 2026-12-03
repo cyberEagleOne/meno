@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Meno — Presentasi Akhir (Lengkap dengan Screenshot)</title>
+  <style>
+    @page {
+      size: 13.333in 7.5in;
+      margin: 0;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: 'Segoe UI', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: #141F1A;
+      color: #F7F3EA;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .slide {
+      width: 13.333in;
+      height: 7.5in;
+      padding: 0.55in 0.7in;
+      page-break-after: always;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+    .slide:last-child {
+      page-break-after: auto;
+    }
+    .dark {
+      background: #141F1A;
+      color: #F7F3EA;
+    }
+    .light {
+      background: #F4EFE4;
+      color: #1A2420;
+    }
+    .eyebrow {
+      font-size: 13pt;
+      font-weight: 700;
+      color: #D4A156;
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
+    }
+    h1 {
+      font-size: 38pt;
+      font-weight: 800;
+      line-height: 1.12;
+      margin-bottom: 16px;
+    }
+    h2 {
+      font-size: 26pt;
+      font-weight: 800;
+      line-height: 1.18;
+      margin-bottom: 18px;
+    }
+    .subtitle {
+      font-size: 15pt;
+      line-height: 1.45;
+      opacity: 0.9;
+    }
+    .footer-note {
+      font-size: 11.5pt;
+      opacity: 0.85;
+      margin-top: 10px;
+    }
+    .accent {
+      color: #D4A156;
+      font-weight: 700;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 32px;
+      align-items: center;
+      flex: 1;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      flex: 1;
+      align-items: stretch;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      flex: 1;
+      align-items: start;
+    }
+    .card-dark {
+      background: #1D2B24;
+      border: 1px solid #2D4036;
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .card-light {
+      background: #FFFFFF;
+      border: 1px solid #E2D9C8;
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .card-title {
+      font-size: 13pt;
+      font-weight: 700;
+      color: #D4A156;
+      margin-bottom: 6px;
+    }
+    .card-body {
+      font-size: 10.8pt;
+      line-height: 1.42;
+      opacity: 0.92;
+    }
+    .big-num {
+      font-size: 30pt;
+      font-weight: 800;
+      color: #2A7A53;
+      margin-bottom: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5pt;
+    }
+    th {
+      background: #141F1A;
+      color: #F7F3EA;
+      text-align: left;
+      padding: 10px 14px;
+      font-weight: 700;
+    }
+    .dark th {
+      background: #1D2B24;
+      border: 1px solid #2E4238;
+    }
+    td {
+      padding: 9px 14px;
+      border: 1px solid #D5CCB9;
+      line-height: 1.38;
+    }
+    .dark td {
+      border: 1px solid #2E4238;
+    }
+    .phone-frame {
+      background: #0D1411;
+      border: 3px solid #35493F;
+      border-radius: 22px;
+      padding: 6px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.28);
+    }
+    .light .phone-frame {
+      background: #1F2924;
+      border-color: #C9BFA9;
+      box-shadow: 0 8px 20px rgba(20,31,26,0.14);
+    }
+    .phone-frame img {
+      display: block;
+      border-radius: 16px;
+      object-fit: contain;
+      max-height: 100%;
+      max-width: 100%;
+    }
+    .caption {
+      font-size: 9.5pt;
+      line-height: 1.3;
+      text-align: center;
+      margin-top: 7px;
+      font-weight: 600;
+    }
+    .step-badge {
+      display: inline-block;
+      background: #D4A156;
+      color: #141F1A;
+      font-weight: 800;
+      font-size: 9.5pt;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .arch-flow {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .arrow {
+      font-size: 20pt;
+      color: #D4A156;
+      font-weight: 700;
+      text-align: center;
+    }
+    .slide-num {
+      position: absolute;
+      bottom: 18px;
+      right: 32px;
+      font-size: 10pt;
+      opacity: 0.55;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- SLIDE 1: JUDUL -->
+  <section class="slide dark">
+    <div class="grid-2">
+      <div>
+        <div class="eyebrow">Presentasi Akhir · P14</div>
+        <h1>Meno: Membaca Kitab Suci dengan Tenang, Offline, dan Terarah</h1>
+        <p class="subtitle">
+          Aplikasi Android untuk membangun kebiasaan membaca Kitab Suci secara rutin. Seluruh teks Alkitab (ILT3) dan progres pengguna tersimpan aman 100% di perangkat tanpa ketergantungan server.
+        </p>
+      </div>
+      <div style="display:flex; justify-content:center; gap:18px; align-items:center;">
+        <div class="phone-frame" style="height:5.3in;">
+          <img src="latest-app/01-home.png" alt="Beranda Meno" style="height:5.05in;" />
+        </div>
+      </div>
+    </div>
+    <div class="footer-note">Platform: Android ARM64 · Expo Router + React Native + SQLite Lokal</div>
+    <div class="slide-num">1 / 9</div>
+  </section>
+
+  <!-- SLIDE 2: MASALAH & PENGGUNA SASARAN -->
+  <section class="slide light">
+    <div>
+      <h2>Masalah dan Pengguna Sasaran</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:42%;">Masalah Pembaca</th>
+            <th>Jawaban Meno</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Tidak tahu harus melanjutkan dari mana</td>
+            <td>Kartu <strong>Lanjutkan membaca</strong> otomatis menyimpan kitab, pasal, dan posisi gulir terakhir</td>
+          </tr>
+          <tr>
+            <td>Aplikasi terasa ramai dan menekan</td>
+            <td>Antarmuka tenang, tipografi lega, dengan prinsip <strong>satu pasal saja sudah cukup</strong></td>
+          </tr>
+          <tr>
+            <td>Koneksi internet tidak selalu tersedia</td>
+            <td>Bible Reader (66 kitab / 1.189 pasal ILT3) dan Ayat Harian berjalan <strong>100% offline</strong></td>
+          </tr>
+          <tr>
+            <td>Progres bacaan hilang atau tidak terlihat</td>
+            <td>Penanda ayat dibaca, ayat favorit (★), 9 lencana, dan 6 tahap Pohon Kebiasaan</td>
+          </tr>
+          <tr>
+            <td>Lupa meluangkan waktu membaca</td>
+            <td>Pengingat harian lokal di jam pilihan serta target komitmen pribadi di Beranda</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card-light" style="margin-top:16px;">
+      <strong>Pengguna Sasaran:</strong> (1) Pembaca yang ingin kembali rutin membaca setelah lama berhenti, dan (2) Pembaca baru yang membutuhkan struktur kitab, pasal, serta panduan tur awal yang jelas.
+    </div>
+    <div class="slide-num">2 / 9</div>
+  </section>
+
+  <!-- SLIDE 3: SOLUSI & FITUR UTAMA -->
+  <section class="slide dark">
+    <div>
+      <h2>Solusi dan Fitur Utama (Dengan Bukti Layar)</h2>
+      <div class="grid-4">
+        <div class="card-dark">
+          <div>
+            <div class="card-title">1. Beranda & Ayat Harian</div>
+            <div class="card-body">Ayat Harian offline berdasarkan tanggal lokal dan akses cepat bacaan.</div>
+          </div>
+          <div style="display:flex; justify-content:center; margin-top:10px;">
+            <div class="phone-frame" style="height:3.65in;">
+              <img src="latest-app/01-home.png" alt="Home" style="height:3.45in;" />
+            </div>
+          </div>
+        </div>
+        <div class="card-dark">
+          <div>
+            <div class="card-title">2. Bible Reader ILT3</div>
+            <div class="card-body">66 kitab &amp; 1.189 pasal lokal dengan pengaturan ukuran teks (A±).</div>
+          </div>
+          <div style="display:flex; justify-content:center; margin-top:10px;">
+            <div class="phone-frame" style="height:3.65in;">
+              <img src="latest-app/03-reader.png" alt="Reader ILT3" style="height:3.45in;" />
+            </div>
+          </div>
+        </div>
+        <div class="card-dark">
+          <div>
+            <div class="card-title">3. Pasal Acak (Shake)</div>
+            <div class="card-body">Buka satu pasal spontan lewat tombol atau kocokan HP.</div>
+          </div>
+          <div style="display:flex; justify-content:center; margin-top:10px;">
+            <div class="phone-frame" style="height:3.65in;">
+              <img src="latest-app/07-random-chapter.png" alt="Pasal Acak" style="height:3.45in;" />
+            </div>
+          </div>
+        </div>
+        <div class="card-dark">
+          <div>
+            <div class="card-title">4. Progres &amp; Kebiasaan</div>
+            <div class="card-body">Pasal selesai, hari membaca, ring progres, dan Pohon Kebiasaan.</div>
+          </div>
+          <div style="display:flex; justify-content:center; margin-top:10px;">
+            <div class="phone-frame" style="height:3.65in;">
+              <img src="latest-app/04-progress.png" alt="Kemajuan" style="height:3.45in;" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="footer-note">Prinsip utama: <span class="accent">satu pasal saja sudah cukup</span>, seluruh data tersimpan lokal di perangkat.</div>
+    <div class="slide-num">3 / 9</div>
+  </section>
+
+  <!-- SLIDE 4: TARGET VS REALISASI & FITUR TAMBAHAN -->
+  <section class="slide light">
+    <div>
+      <h2>Fitur: Target vs Realisasi</h2>
+      <div class="grid-3" style="margin-bottom:16px;">
+        <div class="card-light">
+          <div class="big-num">8</div>
+          <div class="card-body"><strong>Fitur inti selesai:</strong> Bible Reader, progres lokal, Ayat Harian, Pasal Acak, pengingat harian, kunci biometrik, haptik, dan lencana.</div>
+        </div>
+        <div class="card-light">
+          <div class="big-num">4</div>
+          <div class="card-body"><strong>Fitur tambahan:</strong> akun lokal (tanpa cloud), highlight &amp; bintang favorit ayat, target harian di Beranda, dan spotlight onboarding tour.</div>
+        </div>
+        <div class="card-light">
+          <div class="big-num">9 + 6</div>
+          <div class="card-body"><strong>Motivasi ringan:</strong> 9 lencana pencapaian dan 6 tahap pertumbuhan Pohon Kebiasaan.</div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:center; gap:28px; align-items:center;">
+        <div style="text-align:center;">
+          <div class="phone-frame" style="height:3.1in;">
+            <img src="latest-app/06-library.png" alt="Pilih Kitab" style="height:2.92in;" />
+          </div>
+          <div class="caption">Navigasi 66 Kitab &amp; Pencarian</div>
+        </div>
+        <div style="text-align:center;">
+          <div class="phone-frame" style="height:3.1in;">
+            <img src="latest-app/05-settings.png" alt="Pengaturan" style="height:2.92in;" />
+          </div>
+          <div class="caption">Target Bacaan &amp; Pengingat Harian</div>
+        </div>
+        <div style="text-align:center;">
+          <div class="phone-frame" style="height:3.1in;">
+            <img src="latest-app/02-home-lower.png" alt="Target Aktif di Beranda" style="height:2.92in;" />
+          </div>
+          <div class="caption">Target Harian &amp; Pasal Acak di Beranda</div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num">4 / 9</div>
+  </section>
+
+  <!-- SLIDE 5: ARSITEKTUR APLIKASI -->
+  <section class="slide dark">
+    <div>
+      <h2>Arsitektur Aplikasi dan Penyimpanan Lokal</h2>
+      <div class="arch-flow">
+        <div class="card-dark">
+          <div class="card-title">1. Layar (Screens)</div>
+          <div class="card-body">Expo Router (`src/app`), komponen UI (`src/components`), dan interaksi pengguna.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="card-dark">
+          <div class="card-title">2. Context State</div>
+          <div class="card-body">`ProgressContext`, `BibleContext`, `AccountContext`, `AppLockContext`, `TourContext`.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="card-dark">
+          <div class="card-title">3. Repository &amp; Domain</div>
+          <div class="card-body">Validasi aturan murni (`src/domain`) dan kueri data terstruktur (`src/data`).</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="card-dark">
+          <div class="card-title">4. SQLite Lokal</div>
+          <div class="card-body">Driver `expo-sqlite` untuk `ilt3` dan `meno.db` di perangkat.</div>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:18%;">Database</th>
+            <th>Isi Data</th>
+            <th style="width:20%;">Mode Akses</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>ilt3</strong></td>
+            <td>66 kitab dan 1.189 pasal teks Kitab Suci Indonesian Literal Translation 3</td>
+            <td>Read-only (Bundled)</td>
+          </tr>
+          <tr>
+            <td><strong>meno.db</strong></td>
+            <td>Progres bacaan, akun lokal, target harian, catatan komitmen, highlight ayat, bintang favorit, pengaturan</td>
+            <td>Baca-tulis (Lokal)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="footer-note">Layanan perangkat (<span class="accent">src/services</span>): Biometrik/PIN (`expo-local-authentication`), Notifikasi lokal (`expo-notifications`), Sensor kocokan (`expo-sensors`), Haptik (`expo-haptics`).</div>
+    <div class="slide-num">5 / 9</div>
+  </section>
+
+  <!-- SLIDE 6: DEMO LANGSUNG (PERJALANAN PENGGUNA) -->
+  <section class="slide light">
+    <div>
+      <h2>Demo Langsung: Alur Perjalanan Pengguna</h2>
+      <div class="grid-5">
+        <div style="text-align:center;">
+          <span class="step-badge">1 · Beranda</span>
+          <div class="phone-frame" style="height:4.3in;">
+            <img src="latest-app/01-home.png" alt="Home" style="height:4.1in;" />
+          </div>
+          <div class="caption">Lanjutkan membaca &amp; Ayat Harian ILT3</div>
+        </div>
+        <div style="text-align:center;">
+          <span class="step-badge">2 · Pilih Kitab</span>
+          <div class="phone-frame" style="height:4.3in;">
+            <img src="latest-app/06-library.png" alt="Pilih Kitab" style="height:4.1in;" />
+          </div>
+          <div class="caption">Pilih kitab dari 66 kitab atau cari langsung</div>
+        </div>
+        <div style="text-align:center;">
+          <span class="step-badge">3 · Baca &amp; Tandai</span>
+          <div class="phone-frame" style="height:4.3in;">
+            <img src="latest-app/03-reader.png" alt="Baca ILT3" style="height:4.1in;" />
+          </div>
+          <div class="caption">Status Dibaca, bintang ★ favorit, &amp; Tandai selesai</div>
+        </div>
+        <div style="text-align:center;">
+          <span class="step-badge">4 · Kemajuan</span>
+          <div class="phone-frame" style="height:4.3in;">
+            <img src="latest-app/04-progress.png" alt="Kemajuan" style="height:4.1in;" />
+          </div>
+          <div class="caption">Pohon Kebiasaan, progres, &amp; lencana</div>
+        </div>
+        <div style="text-align:center;">
+          <span class="step-badge">5 · Pengaturan</span>
+          <div class="phone-frame" style="height:4.3in;">
+            <img src="latest-app/05-settings.png" alt="Pengaturan" style="height:4.1in;" />
+          </div>
+          <div class="caption">Atur target harian, pengingat, &amp; kunci aplikasi</div>
+        </div>
+      </div>
+    </div>
+    <div class="footer-note" style="color:#4A5550;">Alur lengkap berjalan offline di perangkat Android ARM64 tanpa memerlukan koneksi internet.</div>
+    <div class="slide-num">6 / 9</div>
+  </section>
+
+  <!-- SLIDE 7: DEMO INPUT TIDAK VALID -->
+  <section class="slide dark">
+    <div class="grid-2">
+      <div>
+        <h2>Demo Input Tidak Valid &amp; Validasi Form</h2>
+        <p class="subtitle" style="font-size:12.5pt; margin-bottom:16px;">
+          Aplikasi tidak hanya menampilkan <em>happy path</em>. Validasi domain mencegah data target bacaan yang tidak valid tersimpan ke database.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Skenario Input di Form Target</th>
+              <th>Hasil &amp; Respons Sistem</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Target diisi <code>3.5</code> atau <code>0</code> / <code>51</code></td>
+              <td><strong>Ditolak:</strong> wajib bilangan bulat 1–50</td>
+            </tr>
+            <tr>
+              <td>Catatan komitmen &lt; 5 karakter</td>
+              <td><strong>Ditolak:</strong> minimal 5 karakter (maks. 200)</td>
+            </tr>
+            <tr>
+              <td>Ketuk tombol simpan berulang cepat</td>
+              <td><strong>Dicegah:</strong> proteksi <em>anti-double tap</em></td>
+            </tr>
+            <tr>
+              <td>Angka bulat valid &amp; catatan cukup</td>
+              <td><strong>Berhasil:</strong> tersimpan ke <code>meno.db</code> &amp; tampil di Beranda</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex; justify-content:center;">
+        <div style="text-align:center;">
+          <div class="phone-frame" style="height:5.2in;">
+            <img src="latest-app/05-settings.png" alt="Form Target Bacaan" style="height:5.0in;" />
+          </div>
+          <div class="caption">Form Target Bacaan &amp; Komitmen Pribadi</div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num">7 / 9</div>
+  </section>
+
+  <!-- SLIDE 8: PENGUJIAN & STATUS UAT -->
+  <section class="slide light">
+    <div>
+      <h2>Pengujian Otomatis, CI, dan Status UAT</h2>
+      <div class="grid-3" style="margin-bottom:18px;">
+        <div class="card-light">
+          <div class="big-num">338</div>
+          <div class="card-body"><strong>test lulus, 0 gagal</strong> pada <strong>34 test suite</strong> Jest &amp; <code>jest-expo</code> (terbaru pada commit <code>581abf4</code>).</div>
+        </div>
+        <div class="card-light">
+          <div class="big-num">3 / 3</div>
+          <div class="card-body"><strong>Check CI GitHub Actions lulus:</strong> Jest Unit Test, TypeScript (<code>tsc --noEmit</code>), dan ESLint (<code>expo lint</code>).</div>
+        </div>
+        <div class="card-light">
+          <div class="big-num">0</div>
+          <div class="card-body"><strong>partisipan UAT eksternal terdokumentasi.</strong> Pengujian saat ini adalah uji otomatis dan uji manual pengembang.</div>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:32%;">Jenis Bukti</th>
+            <th>Status &amp; Ruang Lingkup</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Unit &amp; Component Test (Jest)</strong></td>
+            <td>34 suite / 338 test lulus (domain, repository SQLite, komponen UI, layanan)</td>
+          </tr>
+          <tr>
+            <td><strong>Static Analysis (TS &amp; ESLint)</strong></td>
+            <td>0 error pada <code>npx tsc --noEmit</code> dan <code>npm run lint</code></td>
+          </tr>
+          <tr>
+            <td><strong>CI GitHub Actions (581abf4)</strong></td>
+            <td>Status <strong>Success</strong>; build APK di CI dilewati karena database ILT3 lokal tidak dipublikasikan</td>
+          </tr>
+          <tr>
+            <td><strong>Uji Manual Pengembang</strong></td>
+            <td>Smoke test Expo Go AVD + build APK release pada perangkat fisik Android ARM64 (RMX2103)</td>
+          </tr>
+          <tr>
+            <td><strong>UAT Eksternal</strong></td>
+            <td>Belum terdokumentasi (disampaikan apa adanya secara jujur)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="slide-num">8 / 9</div>
+  </section>
+
+  <!-- SLIDE 9: TEMUAN, KETERBATASAN, & PENUTUP -->
+  <section class="slide dark">
+    <div class="grid-2">
+      <div>
+        <h2>Temuan, Keterbatasan, &amp; Penutup</h2>
+        <table style="font-size:10.5pt;">
+          <thead>
+            <tr>
+              <th>Temuan Utama</th>
+              <th style="width:32%;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Izin notifikasi memakai <code>canAskAgain</code> lama</td>
+              <td>Selesai (#3)</td>
+            </tr>
+            <tr>
+              <td>Form target memicu error lint &amp; lolos input <code>3.5</code></td>
+              <td>Selesai (#4, #17)</td>
+            </tr>
+            <tr>
+              <td>ID kitab Ayat Harian tidak dinormalisasi</td>
+              <td>Selesai (#16)</td>
+            </tr>
+            <tr>
+              <td>SQLite hilang di APK emulator x86_64</td>
+              <td>Mitigasi ARM64 (#13 terbuka)</td>
+            </tr>
+            <tr>
+              <td>Auto-backup Android memulihkan DB lama saat reinstall</td>
+              <td>Diperbaiki (<code>allowBackup=false</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="footer-note" style="margin-top:14px;">
+          <span class="accent">Keterbatasan terbuka:</span> hak distribusi ILT3 (#5), verifikasi perangkat lengkap (#6–#10), driver web terbatas progres, dan UAT eksternal.
+        </p>
+        <p class="subtitle" style="font-size:12pt; margin-top:10px;">
+          “Fitur selesai belum cukup: validasi, pengujian, dan kejujuran tentang keterbatasan sama pentingnya. Terima kasih.”
+        </p>
+      </div>
+      <div style="display:flex; justify-content:center;">
+        <div style="text-align:center;">
+          <div class="phone-frame" style="height:4.9in;">
+            <img src="android/02-x86_64-storage-error.png" alt="Issue 13 x86_64 Error" style="height:4.7in;" />
+          </div>
+          <div class="caption">Bukti Issue #13: Pesan error terkelola di x86_64</div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num">9 / 9</div>
+  </section>
+
+</body>
+</html>
