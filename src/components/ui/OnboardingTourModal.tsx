@@ -102,11 +102,20 @@ export function OnboardingTourModal<T extends string>({
 }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<SpotlightRect | null>(null);
+  const [prevVisible, setPrevVisible] = useState(visible);
   const overlayRef = useRef<View>(null);
   const [overlayOffset, setOverlayOffset] = useState<{ x: number; y: number }>({
     x: 0,
     y: 0,
   });
+
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (!visible) {
+      setStepIndex(0);
+      setTargetRect(null);
+    }
+  }
 
   const step = steps[stepIndex] ?? steps[0];
   const isFirst = stepIndex === 0;
@@ -130,11 +139,7 @@ export function OnboardingTourModal<T extends string>({
   );
 
   useEffect(() => {
-    if (!visible) {
-      setStepIndex(0);
-      setTargetRect(null);
-      return;
-    }
+    if (!visible) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       if (!cancelled && steps[stepIndex]) {

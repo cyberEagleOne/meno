@@ -334,7 +334,7 @@ export default function HomeScreen() {
           <Button
             variant="gold"
             full={false}
-            onPress={() => router.push("/random-chapter")}
+            onPress={() => router.push("/random-chapter" as any)}
             accessibilityLabel="Pilih pasal acak"
           >
             Pilih
