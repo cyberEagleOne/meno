@@ -61,6 +61,13 @@ export async function initProgressDb(): Promise<void> {
         highlighted_at TEXT NOT NULL,
         PRIMARY KEY (book_id, chapter, verse)
       );
+      CREATE TABLE IF NOT EXISTS verse_favorites (
+        book_id TEXT NOT NULL,
+        chapter INTEGER NOT NULL,
+        verse INTEGER NOT NULL,
+        favorited_at TEXT NOT NULL,
+        PRIMARY KEY (book_id, chapter, verse)
+      );
       CREATE TABLE IF NOT EXISTS chapter_verse_totals (
         book_id TEXT NOT NULL,
         chapter INTEGER NOT NULL,
@@ -73,6 +80,21 @@ export async function initProgressDb(): Promise<void> {
     logger.error("DATABASE", "sqlite_init_failed", err);
     throw err;
   }
+}
+
+/** Clears reading progress and user-specific preferences for a newly registered account. */
+export async function resetUserReadingData(): Promise<void> {
+  const sql = getSqlDriver();
+  await sql.exec(`
+    DELETE FROM last_read;
+    DELETE FROM completed;
+    DELETE FROM reading_day;
+    DELETE FROM reading_goal;
+    DELETE FROM verse_highlights;
+    DELETE FROM verse_favorites;
+    DELETE FROM chapter_verse_totals;
+    DELETE FROM app_settings WHERE key IN ('meno_tour_completed', 'app_lock_enabled');
+  `);
 }
 
 interface LastReadRow {

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "../../components/ui/Button";
@@ -13,6 +13,13 @@ import { ScreenHeader } from "../../components/ui/ScreenHeader";
 import { HabitTree } from "../../components/ui/HabitTree";
 import { BadgeCard } from "../../components/ui/BadgeCard";
 import { BadgeUnlockModal } from "../../components/ui/BadgeUnlockModal";
+import {
+  HOME_TOUR_STEPS,
+  OnboardingTourModal,
+  PROGRESS_TOUR_STEPS,
+  type SpotlightRect,
+} from "../../components/ui/OnboardingTourModal";
+import { useOptionalTour } from "../../data/tourContext";
 import { calculateBadges, Badge } from "../../domain/badges";
 import {
   TESTAMENT_LABEL,
@@ -92,6 +99,56 @@ export default function ProgressScreen() {
 
   const [selectedBadge, setSelectedBadge] = useState<Badge | null>(null);
   const badges = calculateBadges(completed, readingDays);
+  const tour = useOptionalTour();
+
+  const scrollRef = useRef<ScrollView>(null);
+  const treeRef = useRef<View>(null);
+  const summaryRef = useRef<View>(null);
+  const badgesRef = useRef<View>(null);
+
+  type ProgressStepId = (typeof PROGRESS_TOUR_STEPS)[number]["id"];
+  const measureTarget = useCallback(
+    async (stepId: ProgressStepId): Promise<SpotlightRect | null> => {
+      const refMap: Record<ProgressStepId, React.RefObject<View | null>> = {
+        tree: treeRef,
+        summary: summaryRef,
+        badges: badgesRef,
+      };
+      const targetRef = refMap[stepId];
+      if (!targetRef.current) return null;
+
+      const measure = () =>
+        new Promise<SpotlightRect | null>((resolve) => {
+          targetRef.current?.measureInWindow((x, y, width, height) => {
+            if (width <= 0 || height <= 0) resolve(null);
+            else resolve({ x, y, width, height });
+          });
+        });
+
+      const rect = await measure();
+      if (!rect) return null;
+
+      const screenH = Dimensions.get("window").height;
+      if (rect.y + rect.height > screenH - 120) {
+        scrollRef.current?.scrollToEnd({ animated: true });
+        await new Promise((r) => setTimeout(r, 320));
+        return measure();
+      }
+      if (rect.y < 60) {
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+        await new Promise((r) => setTimeout(r, 320));
+        return measure();
+      }
+      return rect;
+    },
+    [],
+  );
+
+  const handleEndProgressTour = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    tour?.finishTour();
+    router.navigate("/");
+  }, [tour, router]);
 
   const byTestament = (t: Testament) => {
     const done = booksByTestament(bible, t).reduce(
@@ -108,10 +165,13 @@ export default function ProgressScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader title="Kemajuan" />
-      <ScrollView contentContainerStyle={styles.content}>
-        <HabitTree totalChapters={total} />
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
+        <View ref={treeRef} collapsable={false}>
+          <HabitTree totalChapters={total} />
+        </View>
         {total === 0 ? (
           <>
+            <View ref={summaryRef} collapsable={false}>
             <Card tone="gold" style={styles.emptyCard}>
               <Mascot pose="encouraging" size={132} />
               <Text style={styles.emptyTitle}>Belum ada bacaan selesai</Text>
@@ -132,10 +192,12 @@ export default function ProgressScreen() {
                 <Button onPress={() => router.push("/library")}>Pilih kitab</Button>
               </View>
             </Card>
+            </View>
             <MilestonePath total={total} />
           </>
         ) : (
           <>
+            <View ref={summaryRef} collapsable={false}>
             <Card tone="indigo" style={styles.totalCard}>
               <View style={styles.circleLavender} importantForAccessibility="no-hide-descendants" />
               <ProgressRing
@@ -155,6 +217,7 @@ export default function ProgressScreen() {
                 <Text style={styles.totalMeta}>dari {fmt(TOTAL_CHAPTERS)} pasal</Text>
               </View>
             </Card>
+            </View>
 
             <View style={styles.cheer}>
               <Mascot pose={total >= 10 ? "proud" : "happy"} size={72} />
@@ -251,7 +314,7 @@ export default function ProgressScreen() {
           </>
         )}
 
-        <View style={styles.badgeSection}>
+        <View ref={badgesRef} collapsable={false} style={styles.badgeSection}>
           <View style={styles.badgeHeaderRow}>
             <Text style={styles.sectionTitle}>Lencana Koleksi Prestasi</Text>
             <View style={styles.badgeCountBadge}>
@@ -278,6 +341,16 @@ export default function ProgressScreen() {
           onClose={() => setSelectedBadge(null)}
         />
       </ScrollView>
+      <OnboardingTourModal
+        visible={tour?.phase === "progress"}
+        steps={PROGRESS_TOUR_STEPS}
+        stepOffset={HOME_TOUR_STEPS.length}
+        totalSteps={HOME_TOUR_STEPS.length + PROGRESS_TOUR_STEPS.length}
+        finishLabel="Mulai!"
+        measureTarget={measureTarget}
+        onFinish={handleEndProgressTour}
+        onSkip={handleEndProgressTour}
+      />
     </SafeAreaView>
   );
 }

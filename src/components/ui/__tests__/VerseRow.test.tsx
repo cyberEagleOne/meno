@@ -43,4 +43,29 @@ describe("VerseRow", () => {
       true,
     );
   });
+
+  it("shows favorite badge and triggers onToggleFavorite when star is tapped", () => {
+    const onToggleFavorite = jest.fn();
+    act(() => {
+      renderer = create(
+        <VerseRow
+          verse={verse}
+          favorited
+          onPress={jest.fn()}
+          onToggleFavorite={onToggleFavorite}
+        />,
+      );
+    });
+
+    expect(renderer.root.findAllByType(Text).some((n) => n.props.children === "★ Favorit")).toBe(
+      true,
+    );
+    const starBtn = renderer.root.findByProps({
+      accessibilityLabel: "Hapus ayat 3 dari favorit",
+    });
+    act(() => {
+      starBtn.props.onPress();
+    });
+    expect(onToggleFavorite).toHaveBeenCalledTimes(1);
+  });
 });

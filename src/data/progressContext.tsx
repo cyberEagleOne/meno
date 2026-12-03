@@ -17,6 +17,7 @@ import {
   type ProgressState,
 } from "../domain/progress";
 import { initProgressDb, loadProgress, markCompleted, saveLastRead, unmarkCompleted } from "./db";
+import { useOptionalAccount } from "./accountContext";
 import { setSqlDriver } from "./sqlDriver";
 import { createExpoSqliteDriver } from "./sqliteDriver";
 import { logger } from "../services/logger";
@@ -39,6 +40,8 @@ const EMPTY: ProgressState = { lastRead: null, completed: {}, readingDays: [] };
 const ProgressContext = createContext<ProgressValue | null>(null);
 
 export function ProgressProvider({ children }: { children: ReactNode }) {
+  const account = useOptionalAccount();
+  const accountId = account?.user?.id ?? null;
   const [state, setState] = useState<ProgressState>(EMPTY);
   const [status, setStatus] = useState<ProgressStatus>("loading");
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,7 +82,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       mounted.current = false;
       if (scrollTimer.current) clearTimeout(scrollTimer.current);
     };
-  }, [runLoad]);
+  }, [runLoad, accountId]);
 
   const openChapter = useCallback((bookId: string, chapter: number) => {
     setState((s) => {

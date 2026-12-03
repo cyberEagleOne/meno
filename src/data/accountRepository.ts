@@ -7,7 +7,7 @@ import {
   type SignUpInput,
 } from "../domain/account";
 import { logger } from "../services/logger";
-import { getAppSetting, setAppSetting } from "./db";
+import { getAppSetting, resetUserReadingData, setAppSetting } from "./db";
 import { getSqlDriver } from "./sqlDriver";
 
 export const CURRENT_ACCOUNT_SETTING_KEY = "current_account_id";
@@ -79,6 +79,7 @@ export async function signUpAccount(input: SignUpInput): Promise<AccountUser> {
     throw new Error("Akun berhasil dibuat, namun gagal memuat sesi.");
   }
 
+  await resetUserReadingData();
   await setAppSetting(CURRENT_ACCOUNT_SETTING_KEY, String(created.id));
   logger.info("SECURITY_AUTH", "account_signup_success", { accountId: created.id });
   return toAccountUser(created);

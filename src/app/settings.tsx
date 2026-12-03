@@ -188,7 +188,7 @@ export default function SettingsScreen() {
                 value={reminderTime}
                 mode="time"
                 is24Hour
-                accentColor={colors.indigo}
+                accentColor={colors.lavender}
                 positiveButton={{ label: "Pilih" }}
                 negativeButton={{ label: "Batal" }}
                 onValueChange={(_event, selectedTime) => {

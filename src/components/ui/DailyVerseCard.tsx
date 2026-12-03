@@ -18,6 +18,13 @@ import { getLocalDateKey } from "../../data/dailyVerseRepository";
 import { useBible } from "../../data/bibleContext";
 import { logger } from "../../services/logger";
 
+function parseTargetVerse(reference: string): number | null {
+  const match = reference.match(/:(\d+)/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
+
 export function DailyVerseCard() {
   const router = useRouter();
   const { bible, getDailyVerse } = useBible();
@@ -164,9 +171,14 @@ export function DailyVerseCard() {
         <Pressable
           style={({ pressed }) => [styles.readButton, pressed && styles.buttonPressed]}
           onPress={() => {
+            const targetVerse = parseTargetVerse(verse.reference);
             router.push({
               pathname: "/reader/[book]/[chapter]",
-              params: { book: verse.bookId!, chapter: String(verse.chapter) },
+              params: {
+                book: verse.bookId!,
+                chapter: String(verse.chapter),
+                ...(targetVerse !== null ? { verse: String(targetVerse) } : {}),
+              },
             });
           }}
           accessibilityRole="button"

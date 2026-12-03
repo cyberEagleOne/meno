@@ -24,8 +24,10 @@ import { VerseRow } from "../../../components/ui/VerseRow";
 import { useBible, useBibleData } from "../../../data/bibleContext";
 import { useProgress } from "../../../data/progressContext";
 import {
+  loadChapterFavorites,
   loadChapterHighlights,
   saveChapterVerseTotal,
+  setVerseFavorite,
   setVerseHighlight,
 } from "../../../data/verseHighlightRepository";
 import { triggerSuccessHaptic } from "../../../services/hapticService";
@@ -98,7 +100,7 @@ function NavArrow({
 }
 
 export default function ReaderScreen() {
-  const params = useLocalSearchParams<{ book: string; chapter: string }>();
+  const params = useLocalSearchParams<{ book: string; chapter: string; verse?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { completed, lastRead, openChapter, saveScroll, setCompleted } = useProgress();
@@ -107,6 +109,8 @@ export default function ReaderScreen() {
 
   const bookId = params.book;
   const chapterNumber = Number(params.chapter);
+  const parsedVerse = params.verse ? Number(params.verse) : NaN;
+  const targetVerse = Number.isInteger(parsedVerse) && parsedVerse > 0 ? parsedVerse : null;
 
   const book = getBook(bible, bookId);
   const chapterMeta = getChapter(bible, bookId, chapterNumber);
@@ -132,6 +136,10 @@ export default function ReaderScreen() {
     key: string;
     verses: number[];
   }>({ key: "", verses: [] });
+  const [favoriteVerses, setFavoriteVerses] = useState<{
+    key: string;
+    verses: number[];
+  }>({ key: "", verses: [] });
 
   const [toastKey, setToastKey] = useState<string | null>(null);
   const [completionPending, setCompletionPending] = useState(false);
@@ -141,6 +149,7 @@ export default function ReaderScreen() {
   const [readyKey, setReadyKey] = useState<string | null>(null);
   const scrollRef = useRef<FlatList<Verse>>(null);
   const restoredForKey = useRef<string | null>(null);
+  const jumpedForKey = useRef<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [burst] = useState(() => new Animated.Value(0));
   const [pop] = useState(() => new Animated.Value(1));
@@ -209,6 +218,18 @@ export default function ReaderScreen() {
         }
       });
 
+    loadChapterFavorites(bookId, chapterNumber)
+      .then((verses) => {
+        if (!cancelled) {
+          setFavoriteVerses({ key: chapterKey, verses });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFavoriteVerses({ key: chapterKey, verses: [] });
+        }
+      });
+
     return () => {
       cancelled = true;
     };
@@ -216,6 +237,8 @@ export default function ReaderScreen() {
 
   const activeHighlights =
     highlightedVerses.key === chapterKey ? highlightedVerses.verses : EMPTY_HIGHLIGHTS;
+  const activeFavorites =
+    favoriteVerses.key === chapterKey ? favoriteVerses.verses : EMPTY_HIGHLIGHTS;
   const lastMarkedVerse =
     activeHighlights.length > 0 ? activeHighlights[activeHighlights.length - 1] : null;
   const totalChapterVerses = chapter?.verses.length ?? 0;
@@ -243,14 +266,31 @@ export default function ReaderScreen() {
     [activeHighlights, bookId, chapterKey, chapterNumber],
   );
 
+  const toggleVerseFavorite = useCallback(
+    (verseNumber: number) => {
+      const currentlyFavorited = activeFavorites.includes(verseNumber);
+      const nextFavorited = !currentlyFavorited;
+      const nextVerses = nextFavorited
+        ? [...activeFavorites, verseNumber].sort((a, b) => a - b)
+        : activeFavorites.filter((v) => v !== verseNumber);
+
+      setFavoriteVerses({ key: chapterKey, verses: nextVerses });
+      setVerseFavorite(bookId, chapterNumber, verseNumber, nextFavorited).catch(() => {
+        setFavoriteVerses({ key: chapterKey, verses: activeFavorites });
+      });
+    },
+    [activeFavorites, bookId, chapterKey, chapterNumber],
+  );
+
   // Route replaced in place: clear the restore latch and snap to the top
   // before the new chapter lays out, so a stale offset never survives into
   // the next chapter. Readiness is tracked per chapter key (readyKey) and is
   // only set from the layout event below — never reset from an effect.
   useEffect(() => {
     restoredForKey.current = null;
+    jumpedForKey.current = null;
     scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [bookId, chapterNumber]);
+  }, [bookId, chapterNumber, targetVerse]);
 
   useLayoutEffect(() => {
     currentRouteKey.current = currentKey;
@@ -266,7 +306,22 @@ export default function ReaderScreen() {
   // after the first layout); the latch is keyed to the chapter so it can
   // never permanently miss the correct target.
   useEffect(() => {
-    if (readyKey !== currentKey || restoredForKey.current === currentKey) return;
+    if (readyKey !== currentKey || !chapter) return;
+
+    if (targetVerse !== null) {
+      const jumpKey = `${currentKey}:${targetVerse}`;
+      if (jumpedForKey.current === jumpKey) return;
+      const index = chapter.verses.findIndex((v) => v.number === targetVerse);
+      if (index < 0) return;
+      jumpedForKey.current = jumpKey;
+      restoredForKey.current = currentKey;
+      requestAnimationFrame(() => {
+        scrollRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.2 });
+      });
+      return;
+    }
+
+    if (restoredForKey.current === currentKey) return;
     const offset = restoreScrollOffset(lastRead, bookId, chapterNumber);
     if (offset === null) return;
     restoredForKey.current = currentKey;
@@ -275,7 +330,7 @@ export default function ReaderScreen() {
         scrollRef.current?.scrollToOffset({ offset, animated: false });
       });
     }
-  }, [readyKey, lastRead, bookId, chapterNumber, currentKey]);
+  }, [readyKey, lastRead, bookId, chapterNumber, currentKey, chapter, targetVerse]);
 
   const onScroll = (event: {
     nativeEvent: {
@@ -298,6 +353,15 @@ export default function ReaderScreen() {
       params: { book: location.bookId, chapter: String(location.chapterNumber) },
     });
   };
+
+  const goToLibrary = useCallback(() => {
+    if (router.canDismiss?.()) {
+      router.dismissAll();
+      router.navigate("/library");
+      return;
+    }
+    router.replace("/library");
+  }, [router]);
 
   const goBackToChapters = useCallback(() => {
     if (!book) {
@@ -411,9 +475,19 @@ export default function ReaderScreen() {
         >
           <IconBack />
         </Pressable>
-        <Text style={styles.topTitle} numberOfLines={1}>
-          {book.name} {chapterNumber}
-        </Text>
+        <Pressable
+          onPress={goToLibrary}
+          accessibilityRole="button"
+          accessibilityLabel={`Pilih kitab lain, saat ini ${book.name} ${chapterNumber}`}
+          style={({ pressed }) => [styles.topTitleBtn, pressed && styles.topTitleBtnPressed]}
+        >
+          <Text style={styles.topTitle} numberOfLines={1}>
+            {book.name} {chapterNumber}
+          </Text>
+          <View style={styles.topTitleChevron}>
+            <IconChevron size={14} color={colors.inkMuted} />
+          </View>
+        </Pressable>
         <View style={styles.topRightActions}>
           <Pressable
             onPress={() => setFontSizeIdx((prev) => (prev + 1) % FONT_SIZES.length)}
@@ -440,7 +514,7 @@ export default function ReaderScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         data={chapter?.verses ?? []}
-        extraData={activeHighlights}
+        extraData={[activeHighlights, activeFavorites]}
         keyExtractor={(verse) => String(verse.number)}
         renderItem={({ item }) => (
           <View style={styles.verseLine}>
@@ -449,7 +523,9 @@ export default function ReaderScreen() {
               fontSize={activeFont.size}
               lineHeight={activeFont.lineHeight}
               highlighted={activeHighlights.includes(item.number)}
+              favorited={activeFavorites.includes(item.number)}
               onPress={() => toggleVerseHighlight(item.number)}
+              onToggleFavorite={() => toggleVerseFavorite(item.number)}
             />
           </View>
         )}
@@ -462,9 +538,9 @@ export default function ReaderScreen() {
               {bible.translation.copyright ? ` · © ${bible.translation.copyright}` : ""}
             </Text>
             <Text style={styles.highlightHint}>
-              {totalChapterVerses > 0 && activeHighlights.length > 0
-                ? `${activeHighlights.length} / ${totalChapterVerses} ayat dibaca (${Math.round((activeHighlights.length / totalChapterVerses) * 100)}%)`
-                : "Ketuk ayat untuk menandai yang sudah dibaca."}
+              {totalChapterVerses > 0 && (activeHighlights.length > 0 || activeFavorites.length > 0)
+                ? `${activeHighlights.length} / ${totalChapterVerses} ayat dibaca (${Math.round((activeHighlights.length / totalChapterVerses) * 100)}%)${activeFavorites.length > 0 ? ` · ${activeFavorites.length} ★ favorit` : ""}`
+                : "Ketuk ayat untuk tandai dibaca · Ketuk ★ untuk favorit."}
             </Text>
             {lastMarkedVerse !== null && !done ? (
               <Pressable
@@ -667,12 +743,27 @@ const styles = StyleSheet.create({
   backPressed: {
     backgroundColor: "rgba(39,42,85,0.08)",
   },
-  topTitle: {
+  topTitleBtn: {
     flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+  },
+  topTitleBtnPressed: {
+    backgroundColor: "rgba(39,42,85,0.08)",
+  },
+  topTitle: {
     textAlign: "center",
     fontFamily: fonts.extrabold,
     fontSize: 14,
     color: colors.indigo,
+  },
+  topTitleChevron: {
+    transform: [{ rotate: "90deg" }],
   },
   topRightActions: {
     flexDirection: "row",

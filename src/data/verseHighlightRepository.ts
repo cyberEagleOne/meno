@@ -132,3 +132,47 @@ export async function loadChapterVerseProgress(
     lastVerse: highlightRow.max_verse,
   };
 }
+
+export async function loadChapterFavorites(
+  bookId: string,
+  chapter: number,
+): Promise<number[]> {
+  const sql = getSqlDriver();
+  const rows = await sql.getAll<{ verse: number }>(
+    "SELECT verse FROM verse_favorites WHERE book_id = ? AND chapter = ? ORDER BY verse ASC",
+    bookId,
+    chapter,
+  );
+  return rows.map((row) => row.verse);
+}
+
+export async function setVerseFavorite(
+  bookId: string,
+  chapter: number,
+  verse: number,
+  favorited: boolean,
+): Promise<void> {
+  const sql = getSqlDriver();
+  if (favorited) {
+    await sql.run(
+      `INSERT INTO verse_favorites (book_id, chapter, verse, favorited_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(book_id, chapter, verse) DO UPDATE SET
+         favorited_at = excluded.favorited_at`,
+      bookId,
+      chapter,
+      verse,
+      new Date().toISOString(),
+    );
+    logger.debug("DATABASE", "verse_favorite_saved", { bookId, chapter, verse });
+    return;
+  }
+
+  await sql.run(
+    "DELETE FROM verse_favorites WHERE book_id = ? AND chapter = ? AND verse = ?",
+    bookId,
+    chapter,
+    verse,
+  );
+  logger.debug("DATABASE", "verse_favorite_removed", { bookId, chapter, verse });
+}

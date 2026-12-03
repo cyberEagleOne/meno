@@ -11,7 +11,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { AppLockScreen } from "../components/ui/AppLockScreen";
 import { AuthScreen } from "../components/ui/AuthScreen";
@@ -205,6 +205,17 @@ function AppLockGate({ children }: { children: ReactNode }) {
 /** Shows the login / sign-up screen when no local account is signed in. */
 function AccountGate({ children }: { children: ReactNode }) {
   const { status, user, retry } = useAccount();
+  const { retry: reloadProgress } = useProgress();
+  const prevUserId = useRef<number | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    const currentId = user?.id ?? null;
+    if (prevUserId.current !== undefined && prevUserId.current !== currentId) {
+      reloadProgress();
+    }
+    prevUserId.current = currentId;
+  }, [status, user?.id, reloadProgress]);
 
   if (status === "error") {
     return (

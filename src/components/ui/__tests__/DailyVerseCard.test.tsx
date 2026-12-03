@@ -61,7 +61,7 @@ describe("DailyVerseCard local ILT3 integration", () => {
     await act(async () => button.props.onPress());
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/reader/[book]/[chapter]",
-      params: { book: "yohanes", chapter: "3" },
+      params: { book: "yohanes", chapter: "3", verse: "16" },
     });
   });
 

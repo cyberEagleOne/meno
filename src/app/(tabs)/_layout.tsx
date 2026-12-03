@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBook, IconChart } from "../../components/ui/Icons";
+import { TourProvider } from "../../data/tourContext";
 import { colors, fonts, radius } from "../../theme/colors";
 
 type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>>[0];
@@ -53,12 +54,14 @@ function MenoTabBar({ state, navigation }: TabBarProps) {
 
 export default function TabLayout() {
   return (
-    <Tabs backBehavior="history" tabBar={(props) => <MenoTabBar {...props} />} screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="index" options={{ title: "Baca" }} />
-      <Tabs.Screen name="progress" options={{ title: "Kemajuan" }} />
-      <Tabs.Screen name="library" options={{ title: "Pilih kitab", href: null }} />
-      <Tabs.Screen name="chapters/[book]" options={{ title: "Pilih pasal", href: null }} />
-    </Tabs>
+    <TourProvider>
+      <Tabs backBehavior="history" tabBar={(props) => <MenoTabBar {...props} />} screenOptions={{ headerShown: false }}>
+        <Tabs.Screen name="index" options={{ title: "Baca" }} />
+        <Tabs.Screen name="progress" options={{ title: "Kemajuan" }} />
+        <Tabs.Screen name="library" options={{ title: "Pilih kitab", href: null }} />
+        <Tabs.Screen name="chapters/[book]" options={{ title: "Pilih pasal", href: null }} />
+      </Tabs>
+    </TourProvider>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "../../components/ui/Button";
@@ -9,16 +9,26 @@ import { Chip } from "../../components/ui/Chip";
 import { DailyVerseCard } from "../../components/ui/DailyVerseCard";
 import { IconBook, IconChevron, IconGear, IconPlay, IconSpark } from "../../components/ui/Icons";
 import { InteractiveMascot } from "../../components/ui/InteractiveMascot";
+import {
+  HOME_TOUR_STEPS,
+  OnboardingTourModal,
+  PROGRESS_TOUR_STEPS,
+  type SpotlightRect,
+} from "../../components/ui/OnboardingTourModal";
 import { ProgressRing } from "../../components/ui/ProgressRing";
 import { getBookById, TOTAL_CHAPTERS } from "../../data/canon";
 import { useOptionalAccount } from "../../data/accountContext";
 import { useBibleData } from "../../data/bibleContext";
+import { getAppSetting } from "../../data/db";
+import { getReadingGoal } from "../../data/goalRepository";
 import { useProgress } from "../../data/progressContext";
+import { useOptionalTour } from "../../data/tourContext";
 import {
   loadChapterVerseProgress,
   type ChapterVerseProgress,
 } from "../../data/verseHighlightRepository";
-import { completedCount, nextMilestone } from "../../domain/progress";
+import type { ReadingGoal } from "../../domain/goal";
+import { completedCount, localDayKey, nextMilestone } from "../../domain/progress";
 import { colors, fonts, radius } from "../../theme/colors";
 import { formatNumber as fmt, formatPercent } from "../../utils/formatters";
 
@@ -41,21 +51,62 @@ export default function HomeScreen() {
   const router = useRouter();
   const bible = useBibleData();
   const account = useOptionalAccount();
-  const { lastRead, completed } = useProgress();
+  const { lastRead, completed, status: progressStatus } = useProgress();
   const doneCount = completedCount(completed);
   const book = lastRead ? getBookById(bible, lastRead.bookId) : null;
   const next = nextMilestone(doneCount);
   const pct = formatPercent(doneCount, TOTAL_CHAPTERS);
   const firstName = account?.user?.name.trim().split(/\s+/)[0];
   const [lastReadVerses, setLastReadVerses] = useState<ChapterVerseProgress | null>(null);
+  const [readingGoal, setReadingGoal] = useState<ReadingGoal | null>(null);
+  const tour = useOptionalTour();
+  const [localTourOpen, setLocalTourOpen] = useState(false);
+  const tourVisible = tour ? tour.phase === "home" : localTourOpen;
+
+  const scrollRef = useRef<ScrollView>(null);
+  const heroRef = useRef<View>(null);
+  const settingsRef = useRef<View>(null);
+  const goalRef = useRef<View>(null);
+  const libraryRef = useRef<View>(null);
+  const journeyRef = useRef<View>(null);
+
+  const todayKey = localDayKey(new Date());
+  const todayCompleted = Object.values(completed).filter((iso) =>
+    localDayKey(new Date(iso)) === todayKey,
+  ).length;
 
   useFocusEffect(
     useCallback(() => {
+      let active = true;
+
+      getReadingGoal()
+        .then((goal) => {
+          if (active) setReadingGoal(goal);
+        })
+        .catch(() => {
+          if (active) setReadingGoal(null);
+        });
+
+      if (progressStatus === "ready" && !lastRead && doneCount === 0) {
+        getAppSetting("meno_tour_completed")
+          .then((val) => {
+            if (active && val !== "1") {
+              if (tour) {
+                tour.startTour();
+              } else {
+                setLocalTourOpen(true);
+              }
+            }
+          })
+          .catch(() => {});
+      }
+
       if (!lastRead) {
         setLastReadVerses(null);
-        return;
+        return () => {
+          active = false;
+        };
       }
-      let active = true;
       loadChapterVerseProgress(lastRead.bookId, lastRead.chapter)
         .then((progress) => {
           if (active) setLastReadVerses(progress);
@@ -66,22 +117,86 @@ export default function HomeScreen() {
       return () => {
         active = false;
       };
-    }, [lastRead]),
+    }, [lastRead, doneCount, progressStatus, tour]),
   );
+
+  type HomeStepId = (typeof HOME_TOUR_STEPS)[number]["id"];
+  const measureTarget = useCallback(
+    async (stepId: HomeStepId): Promise<SpotlightRect | null> => {
+      const refMap: Record<HomeStepId, React.RefObject<View | null>> = {
+        hero: heroRef,
+        settings: settingsRef,
+        goal: goalRef,
+        library: libraryRef,
+        journey: journeyRef,
+      };
+      const targetRef = refMap[stepId];
+      if (!targetRef.current) return null;
+
+      const measure = () =>
+        new Promise<SpotlightRect | null>((resolve) => {
+          targetRef.current?.measureInWindow((x, y, width, height) => {
+            if (width <= 0 || height <= 0) {
+              resolve(null);
+            } else {
+              resolve({ x, y, width, height });
+            }
+          });
+        });
+
+      const rect = await measure();
+      if (!rect) return null;
+
+      const screenH = Dimensions.get("window").height;
+      if (rect.y + rect.height > screenH - 120) {
+        scrollRef.current?.scrollToEnd({ animated: true });
+        await new Promise((r) => setTimeout(r, 320));
+        return measure();
+      }
+      if (rect.y < 60) {
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+        await new Promise((r) => setTimeout(r, 320));
+        return measure();
+      }
+      return rect;
+    },
+    [],
+  );
+
+  const handleFinishHomeTour = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    if (tour) {
+      tour.goToProgressPhase();
+      router.navigate("/progress");
+    } else {
+      setLocalTourOpen(false);
+    }
+  }, [tour, router]);
+
+  const handleSkipTour = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    if (tour) {
+      tour.finishTour();
+    } else {
+      setLocalTourOpen(false);
+    }
+  }, [tour]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} style={styles.scroll}>
         <View style={styles.topActionRow}>
-          <Pressable
-            onPress={() => router.push("/settings" as any)}
-            style={({ pressed }) => [styles.settingsButton, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel="Buka Pengaturan dan Fitur Lanjutan"
-          >
-            <IconGear size={16} color={colors.indigo} />
-            <Text style={styles.settingsButtonText}>Fitur & Pengaturan</Text>
-          </Pressable>
+          <View ref={settingsRef} collapsable={false}>
+            <Pressable
+              onPress={() => router.push("/settings" as any)}
+              style={({ pressed }) => [styles.settingsButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Buka Pengaturan dan Fitur Lanjutan"
+            >
+              <IconGear size={16} color={colors.indigo} />
+              <Text style={styles.settingsButtonText}>Fitur & Pengaturan</Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.header}>
@@ -96,9 +211,20 @@ export default function HomeScreen() {
                 : "Satu pasal saja sudah cukup untuk hari ini."}
             </Text>
           </View>
-          <InteractiveMascot defaultPose="welcome" size={92} />
+          <InteractiveMascot
+            defaultPose="welcome"
+            size={92}
+            onOpenTour={() => {
+              if (tour) {
+                tour.startTour();
+              } else {
+                setLocalTourOpen(true);
+              }
+            }}
+          />
         </View>
 
+        <View ref={heroRef} collapsable={false}>
         {lastRead && book ? (
           <Card tone="indigo" style={styles.chunkyIndigo}>
             <View style={styles.circleLavender} importantForAccessibility="no-hide-descendants" />
@@ -153,8 +279,49 @@ export default function HomeScreen() {
             </Button>
           </Card>
         )}
+        </View>
 
         <DailyVerseCard />
+
+        <View ref={goalRef} collapsable={false}>
+        <Pressable
+          onPress={() => router.push("/settings" as any)}
+          accessibilityRole="button"
+          accessibilityLabel={
+            readingGoal
+              ? `Target aktif ${readingGoal.target} pasal per hari. Ketuk untuk ubah.`
+              : "Belum ada target harian. Ketuk untuk mengatur target."
+          }
+          style={({ pressed }) => [styles.goalCard, pressed && styles.pressed]}
+        >
+          <View style={styles.goalHeader}>
+            <Chip
+              label={readingGoal ? "Target Aktif" : "Target Harian"}
+              tone="mint"
+              icon={<IconSpark size={12} color={colors.mintInk} />}
+            />
+            <Text style={styles.goalEditLink}>
+              {readingGoal ? "Ubah" : "Atur Target"}
+            </Text>
+          </View>
+          {readingGoal ? (
+            <>
+              <Text style={styles.goalTitle}>
+                {fmt(todayCompleted)} / {fmt(readingGoal.target)} pasal hari ini
+              </Text>
+              {readingGoal.note ? (
+                <Text style={styles.goalNote} numberOfLines={2}>
+                  “{readingGoal.note}”
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <Text style={styles.goalEmptyText}>
+              Belum ada target bacaan harian. Ketuk untuk menentukan komitmenmu.
+            </Text>
+          )}
+        </Pressable>
+        </View>
 
         <Card tone="gold" style={styles.randomCard}>
           <View style={styles.randomIcon}>
@@ -174,6 +341,7 @@ export default function HomeScreen() {
           </Button>
         </Card>
 
+        <View ref={journeyRef} collapsable={false}>
         <Pressable
           onPress={() => router.navigate("/progress")}
           accessibilityRole="button"
@@ -206,7 +374,9 @@ export default function HomeScreen() {
           </View>
           <IconChevron size={22} color={colors.mintInk} />
         </Pressable>
+        </View>
 
+        <View ref={libraryRef} collapsable={false}>
         <Pressable
           onPress={() => router.push("/library")}
           accessibilityRole="button"
@@ -224,7 +394,19 @@ export default function HomeScreen() {
           </View>
           <IconChevron size={22} color={colors.lavenderInk} />
         </Pressable>
+        </View>
       </ScrollView>
+      <OnboardingTourModal
+        visible={tourVisible}
+        steps={HOME_TOUR_STEPS}
+        stepOffset={0}
+        totalSteps={HOME_TOUR_STEPS.length + PROGRESS_TOUR_STEPS.length}
+        finishLabel="Ke Kemajuan →"
+        userName={firstName}
+        measureTarget={measureTarget}
+        onFinish={handleFinishHomeTour}
+        onSkip={handleSkipTour}
+      />
     </SafeAreaView>
   );
 }
@@ -459,5 +641,43 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.75,
+  },
+  goalCard: {
+    marginBottom: 16,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: colors.mint,
+  },
+  goalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  goalEditLink: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.mintInk,
+  },
+  goalTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: 17,
+    color: colors.indigo,
+  },
+  goalNote: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.mintInk,
+    fontStyle: "italic",
+    marginTop: 4,
+  },
+  goalEmptyText: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.inkMuted,
   },
 });
