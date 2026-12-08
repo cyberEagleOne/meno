@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
+  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,8 +18,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Chip } from "../components/ui/Chip";
-import { IconAlert, IconBack, IconRefresh, IconSpark } from "../components/ui/Icons";
+import { IconAlert, IconBack, IconChevron, IconRefresh, IconSpark } from "../components/ui/Icons";
 import { StateMessage } from "../components/ui/StateMessage";
+import { useBible } from "../data/bibleContext";
+import { getBookById } from "../data/canon";
 import {
   createReadingNote,
   deleteReadingNote,
@@ -30,12 +33,15 @@ import {
   type ReadingNote,
   type ReadingNoteValidationErrors,
 } from "../domain/readingNote";
+import type { Verse } from "../domain/types";
 import { colors, fonts, radius } from "../theme/colors";
 
 type LoadStatus = "loading" | "success" | "empty" | "error";
+type ActivePicker = "book" | "chapter" | "verse" | null;
 
 export default function ReadingNotesScreen() {
   const router = useRouter();
+  const { bible, getChapter } = useBible();
 
   const [notes, setNotes] = useState<ReadingNote[]>([]);
   const [status, setStatus] = useState<LoadStatus>("loading");
@@ -43,9 +49,14 @@ export default function ReadingNotesScreen() {
   const [errorMessage, setErrorMessage] = useState<string>("");
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [bookId, setBookId] = useState<string>("Yohanes");
-  const [chapterText, setChapterText] = useState<string>("3");
+  const [bookId, setBookId] = useState<string>("yohanes");
+  const [chapterNum, setChapterNum] = useState<number>(3);
   const [verseRef, setVerseRef] = useState<string>("16");
+  const [chapterVerses, setChapterVerses] = useState<readonly Verse[]>([]);
+  const [loadingVerses, setLoadingVerses] = useState<boolean>(false);
+  const [activePicker, setActivePicker] = useState<ActivePicker>(null);
+  const [bookQuery, setBookQuery] = useState<string>("");
+
   const [title, setTitle] = useState<string>("");
   const [content, setContent] = useState<string>("");
   const [fieldErrors, setFieldErrors] = useState<ReadingNoteValidationErrors>({});
@@ -55,6 +66,50 @@ export default function ReadingNotesScreen() {
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(
     null,
   );
+
+  const selectedBook = useMemo(() => {
+    if (!bible) return null;
+    return (
+      getBookById(bible, bookId) ??
+      bible.books.find((b) => b.name.toLowerCase() === bookId.toLowerCase()) ??
+      bible.books[0] ??
+      null
+    );
+  }, [bible, bookId]);
+
+  const filteredBooks = useMemo(() => {
+    if (!bible) return [];
+    const q = bookQuery.trim().toLowerCase();
+    if (!q) return bible.books;
+    return bible.books.filter((b) => b.name.toLowerCase().includes(q));
+  }, [bible, bookQuery]);
+
+  const chapterNumbers = useMemo(() => {
+    const count = selectedBook?.chapters.length ?? 1;
+    return Array.from({ length: count }, (_, i) => i + 1);
+  }, [selectedBook]);
+
+  useEffect(() => {
+    let active = true;
+    const resolvedBookId = selectedBook?.id ?? bookId;
+    if (!resolvedBookId || chapterNum < 1) return;
+
+    getChapter(resolvedBookId, chapterNum)
+      .then((ch) => {
+        if (!active) return;
+        setChapterVerses(ch?.verses ?? []);
+        setLoadingVerses(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setChapterVerses([]);
+        setLoadingVerses(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [bookId, chapterNum, getChapter, selectedBook]);
 
   const [refreshTick, setRefreshTick] = useState<number>(0);
 
@@ -103,8 +158,8 @@ export default function ReadingNotesScreen() {
 
   const resetForm = useCallback(() => {
     setEditingId(null);
-    setBookId("Yohanes");
-    setChapterText("3");
+    setBookId("yohanes");
+    setChapterNum(3);
     setVerseRef("16");
     setTitle("");
     setContent("");
@@ -113,21 +168,45 @@ export default function ReadingNotesScreen() {
 
   const startEdit = useCallback((note: ReadingNote) => {
     setEditingId(note.id);
-    setBookId(note.bookId);
-    setChapterText(String(note.chapter));
+    const matched = bible
+      ? (getBookById(bible, note.bookId) ??
+        bible.books.find((b) => b.name.toLowerCase() === note.bookId.toLowerCase()))
+      : null;
+    setBookId(matched?.id ?? note.bookId);
+    setChapterNum(note.chapter);
     setVerseRef(note.verseRef);
     setTitle(note.title);
     setContent(note.content);
     setFieldErrors({});
     setFeedback(null);
+  }, [bible]);
+
+  const handleSelectBook = useCallback((nextBookId: string) => {
+    setBookId(nextBookId);
+    setChapterNum(1);
+    setVerseRef("");
+    setLoadingVerses(true);
+    setBookQuery("");
+    setActivePicker(null);
+  }, []);
+
+  const handleSelectChapter = useCallback((nextChapter: number) => {
+    setChapterNum(nextChapter);
+    setVerseRef("");
+    setLoadingVerses(true);
+    setActivePicker(null);
+  }, []);
+
+  const handleSelectVerse = useCallback((nextVerse: string) => {
+    setVerseRef(nextVerse);
+    setActivePicker(null);
   }, []);
 
   const handleSubmit = useCallback(async () => {
     setFeedback(null);
-    const parsedChapter = Number.parseInt(chapterText.trim(), 10);
     const input = {
-      bookId,
-      chapter: Number.isNaN(parsedChapter) ? 0 : parsedChapter,
+      bookId: selectedBook?.id ?? bookId,
+      chapter: chapterNum,
       verseRef,
       title,
       content,
@@ -165,7 +244,7 @@ export default function ReadingNotesScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [bookId, chapterText, content, editingId, resetForm, title, verseRef]);
+  }, [bookId, chapterNum, content, editingId, resetForm, selectedBook, title, verseRef]);
 
   const confirmDelete = useCallback((note: ReadingNote) => {
     setNoteToDelete(note);
@@ -270,14 +349,17 @@ export default function ReadingNotesScreen() {
             <View style={styles.rowInputs}>
               <View style={styles.inputHalf}>
                 <Text style={styles.label}>Kitab</Text>
-                <TextInput
-                  value={bookId}
-                  onChangeText={setBookId}
-                  placeholder="Mis. Yohanes"
-                  placeholderTextColor={colors.stone}
-                  style={styles.input}
-                  accessibilityLabel="Nama kitab"
-                />
+                <Pressable
+                  onPress={() => setActivePicker("book")}
+                  style={({ pressed }) => [styles.pickerBtn, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih kitab dari database"
+                >
+                  <Text style={styles.pickerText} numberOfLines={1}>
+                    {selectedBook?.name ?? bookId}
+                  </Text>
+                  <IconChevron size={16} color={colors.inkMuted} />
+                </Pressable>
                 {fieldErrors.bookId ? (
                   <Text style={styles.fieldError}>{fieldErrors.bookId}</Text>
                 ) : null}
@@ -285,15 +367,15 @@ export default function ReadingNotesScreen() {
 
               <View style={styles.inputQuarter}>
                 <Text style={styles.label}>Pasal</Text>
-                <TextInput
-                  value={chapterText}
-                  onChangeText={setChapterText}
-                  keyboardType="number-pad"
-                  placeholder="3"
-                  placeholderTextColor={colors.stone}
-                  style={styles.input}
-                  accessibilityLabel="Nomor pasal"
-                />
+                <Pressable
+                  onPress={() => setActivePicker("chapter")}
+                  style={({ pressed }) => [styles.pickerBtn, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih pasal dari database"
+                >
+                  <Text style={styles.pickerText}>{chapterNum}</Text>
+                  <IconChevron size={16} color={colors.inkMuted} />
+                </Pressable>
                 {fieldErrors.chapter ? (
                   <Text style={styles.fieldError}>{fieldErrors.chapter}</Text>
                 ) : null}
@@ -301,14 +383,17 @@ export default function ReadingNotesScreen() {
 
               <View style={styles.inputQuarter}>
                 <Text style={styles.label}>Ayat</Text>
-                <TextInput
-                  value={verseRef}
-                  onChangeText={setVerseRef}
-                  placeholder="16"
-                  placeholderTextColor={colors.stone}
-                  style={styles.input}
-                  accessibilityLabel="Nomor ayat (opsional)"
-                />
+                <Pressable
+                  onPress={() => setActivePicker("verse")}
+                  style={({ pressed }) => [styles.pickerBtn, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih ayat dari database"
+                >
+                  <Text style={styles.pickerText} numberOfLines={1}>
+                    {verseRef ? verseRef : "Semua"}
+                  </Text>
+                  <IconChevron size={16} color={colors.inkMuted} />
+                </Pressable>
               </View>
             </View>
 
@@ -403,14 +488,20 @@ export default function ReadingNotesScreen() {
           {status === "success" ? (
             <View style={styles.listSection}>
               <Text style={styles.listHeading}>Daftar Catatan ({notes.length})</Text>
-              {notes.map((note) => (
+              {notes.map((note) => {
+                const displayBook =
+                  (bible
+                    ? (getBookById(bible, note.bookId) ??
+                      bible.books.find((b) => b.name.toLowerCase() === note.bookId.toLowerCase()))
+                    : null)?.name ?? note.bookId;
+                return (
                 <Card key={note.id} tone="surface" style={styles.noteCard}>
                   <View style={styles.noteHeader}>
                     <Chip
                       label={
                         note.verseRef
-                          ? `${note.bookId} ${note.chapter}:${note.verseRef}`
-                          : `${note.bookId} ${note.chapter}`
+                          ? `${displayBook} ${note.chapter}:${note.verseRef}`
+                          : `${displayBook} ${note.chapter}`
                       }
                       tone="lavender"
                     />
@@ -443,7 +534,8 @@ export default function ReadingNotesScreen() {
                   <Text style={styles.noteTitle}>{note.title}</Text>
                   <Text style={styles.noteBody}>{note.content}</Text>
                 </Card>
-              ))}
+                );
+              })}
             </View>
           ) : null}
         </ScrollView>
@@ -496,6 +588,165 @@ export default function ReadingNotesScreen() {
                   </Pressable>
                 </View>
               </View>
+            </Card>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={activePicker !== null}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setActivePicker(null)}
+        >
+          <View style={styles.pickerOverlay}>
+            <Card tone="surface" style={styles.pickerModalCard}>
+              <View style={styles.pickerModalHeader}>
+                <Text style={styles.modalTitle}>
+                  {activePicker === "book"
+                    ? "Pilih Kitab"
+                    : activePicker === "chapter"
+                      ? `Pilih Pasal (${selectedBook?.name ?? bookId})`
+                      : `Pilih Ayat (${selectedBook?.name ?? bookId} ${chapterNum})`}
+                </Text>
+                <Pressable
+                  onPress={() => setActivePicker(null)}
+                  style={({ pressed }) => [styles.closePickerBtn, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup pilihan"
+                >
+                  <Text style={styles.closePickerText}>Tutup</Text>
+                </Pressable>
+              </View>
+
+              {activePicker === "book" ? (
+                <>
+                  <TextInput
+                    value={bookQuery}
+                    onChangeText={setBookQuery}
+                    placeholder="Cari nama kitab..."
+                    placeholderTextColor={colors.stone}
+                    style={styles.input}
+                    accessibilityLabel="Cari nama kitab"
+                  />
+                  <FlatList
+                    data={filteredBooks}
+                    keyExtractor={(item) => item.id}
+                    style={styles.pickerList}
+                    renderItem={({ item }) => {
+                      const active = item.id === (selectedBook?.id ?? bookId);
+                      return (
+                        <Pressable
+                          onPress={() => handleSelectBook(item.id)}
+                          style={({ pressed }) => [
+                            styles.bookOption,
+                            active && styles.bookOptionActive,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.bookOptionText,
+                              active && styles.bookOptionTextActive,
+                            ]}
+                          >
+                            {item.name}
+                          </Text>
+                          <Text style={styles.bookChapterCount}>
+                            {item.chapters.length} pasal
+                          </Text>
+                        </Pressable>
+                      );
+                    }}
+                  />
+                </>
+              ) : null}
+
+              {activePicker === "chapter" ? (
+                <ScrollView style={styles.pickerList}>
+                  <View style={styles.numberGrid}>
+                    {chapterNumbers.map((num) => {
+                      const active = num === chapterNum;
+                      return (
+                        <Pressable
+                          key={num}
+                          onPress={() => handleSelectChapter(num)}
+                          style={({ pressed }) => [
+                            styles.numberCell,
+                            active && styles.numberCellActive,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.numberCellText,
+                              active && styles.numberCellTextActive,
+                            ]}
+                          >
+                            {num}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              ) : null}
+
+              {activePicker === "verse" ? (
+                <ScrollView style={styles.pickerList}>
+                  {loadingVerses ? (
+                    <View style={styles.centerState}>
+                      <ActivityIndicator size="small" color={colors.indigo} />
+                      <Text style={styles.loadingText}>Memuat daftar ayat...</Text>
+                    </View>
+                  ) : (
+                    <>
+                      <Pressable
+                        onPress={() => handleSelectVerse("")}
+                        style={({ pressed }) => [
+                          styles.allVersesBtn,
+                          verseRef === "" && styles.numberCellActive,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.numberCellText,
+                            verseRef === "" && styles.numberCellTextActive,
+                          ]}
+                        >
+                          Semua Ayat (Umum)
+                        </Text>
+                      </Pressable>
+                      <View style={styles.numberGrid}>
+                        {chapterVerses.map((v) => {
+                          const val = String(v.number);
+                          const active = verseRef === val;
+                          return (
+                            <Pressable
+                              key={v.number}
+                              onPress={() => handleSelectVerse(val)}
+                              style={({ pressed }) => [
+                                styles.numberCell,
+                                active && styles.numberCellActive,
+                                pressed && styles.pressed,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.numberCellText,
+                                  active && styles.numberCellTextActive,
+                                ]}
+                              >
+                                {v.number}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </>
+                  )}
+                </ScrollView>
+              ) : null}
             </Card>
           </View>
         </Modal>
@@ -615,6 +866,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.indigo,
+  },
+  pickerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: colors.ivory,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 6,
+  },
+  pickerText: {
+    flex: 1,
+    fontFamily: fonts.semibold,
     fontSize: 14,
     color: colors.indigo,
   },
@@ -768,5 +1037,101 @@ const styles = StyleSheet.create({
   },
   disabledBtn: {
     opacity: 0.6,
+  },
+  pickerOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(20, 22, 58, 0.45)",
+    justifyContent: "flex-end",
+  },
+  pickerModalCard: {
+    maxHeight: "75%",
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    gap: 12,
+    paddingBottom: 28,
+  },
+  pickerModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  closePickerBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    backgroundColor: colors.goldTint,
+  },
+  closePickerText: {
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    color: colors.goldText,
+  },
+  pickerList: {
+    maxHeight: 360,
+  },
+  bookOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  bookOptionActive: {
+    backgroundColor: colors.lavenderTint,
+  },
+  bookOptionText: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.indigo,
+  },
+  bookOptionTextActive: {
+    color: colors.lavenderInk,
+  },
+  bookChapterCount: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: colors.inkMuted,
+  },
+  numberGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingVertical: 4,
+  },
+  numberCell: {
+    width: 52,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.ivory,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  numberCellActive: {
+    backgroundColor: colors.indigo,
+    borderColor: colors.indigo,
+  },
+  numberCellText: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.indigo,
+  },
+  numberCellTextActive: {
+    color: "#FFFFFF",
+  },
+  allVersesBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: colors.ivory,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    alignItems: "center",
+    marginBottom: 10,
   },
 });
