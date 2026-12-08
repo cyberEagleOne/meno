@@ -81,6 +81,7 @@ export default function RootLayout() {
                       <Stack.Screen name="(tabs)" />
                       <Stack.Screen name="reader/[book]/[chapter]" />
                       <Stack.Screen name="random-chapter" />
+                      <Stack.Screen name="notes" />
                       <Stack.Screen name="settings" />
                     </Stack>
                   </AccountGate>

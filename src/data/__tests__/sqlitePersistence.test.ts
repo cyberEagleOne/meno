@@ -74,7 +74,7 @@ describe("disk-backed SQLite repository integration", () => {
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
     );
     expect(rows.map(({ name }) => name)).toEqual([
-      "app_settings", "chapter_verse_totals", "completed", "last_read", "reading_day", "reading_goal", "users", "verse_favorites", "verse_highlights",
+      "app_settings", "chapter_verse_totals", "completed", "last_read", "reading_day", "reading_goal", "reading_notes_cache", "users", "verse_favorites", "verse_highlights",
     ]);
   });
 

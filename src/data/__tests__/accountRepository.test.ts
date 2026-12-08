@@ -98,4 +98,68 @@ describe("accountRepository", () => {
     expect(loggedIn.name).toBe("Cyril");
     expect((await loadCurrentAccount())?.id).toBe(loggedIn.id);
   });
+
+  it("signs up and logs in via Supabase REST API and falls back offline", async () => {
+    const remoteUsers: Record<string, unknown>[] = [];
+    const fetchMock = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (method === "GET") {
+        const match = url.match(/email=eq\.([^&]+)/);
+        const email = match ? decodeURIComponent(match[1]) : "";
+        const found = remoteUsers.filter((u) => u.email === email);
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify(found),
+        } as unknown as Response;
+      }
+      if (method === "POST") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        const created = { id: 101, ...body };
+        remoteUsers.push(created);
+        return {
+          ok: true,
+          status: 201,
+          text: async () => JSON.stringify([created]),
+        } as unknown as Response;
+      }
+      throw new Error(`Unexpected method ${method}`);
+    };
+
+    const config = { url: "https://example.supabase.co", anonKey: "sb_publishable_test" };
+
+    const signedUp = await signUpAccount(
+      {
+        name: "Siril Online",
+        email: "siril@example.com",
+        password: "password123",
+        confirmPassword: "password123",
+      },
+      { config, fetchImpl: fetchMock },
+    );
+    expect(signedUp.email).toBe("siril@example.com");
+    expect(remoteUsers).toHaveLength(1);
+
+    await logoutAccount();
+
+    const loggedInOnline = await loginAccount(
+      { email: "siril@example.com", password: "password123" },
+      { config, fetchImpl: fetchMock },
+    );
+    expect(loggedInOnline.name).toBe("Siril Online");
+
+    await logoutAccount();
+
+    const loggedInOfflineFallback = await loginAccount(
+      { email: "siril@example.com", password: "password123" },
+      {
+        config,
+        fetchImpl: async () => {
+          throw new Error("Offline");
+        },
+      },
+    );
+    expect(loggedInOfflineFallback.email).toBe("siril@example.com");
+  });
 });

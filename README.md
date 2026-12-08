@@ -1,6 +1,6 @@
 # Meno
 
-**Meno** is an Android-first, offline-first Bible reading and habit-tracking app built with **Expo (SDK 57), React Native, TypeScript, Expo Router, and Expo SQLite**. All Bible content and user data stay locally on the device—no backend server or cloud sync is required.
+**Meno** is an Android-first Bible reading and habit-tracking app built with **Expo (SDK 57), React Native, TypeScript, Expo Router, Expo SQLite, and Supabase REST API**. Bible content and reading progress work offline-first via local SQLite, while **Reading Notes (`reading_notes`)** and **Account Sign Up / Login (`users`)** sync online to Supabase with local SQLite cache fallback.
 
 ## Key Features
 
@@ -8,6 +8,8 @@
 - **Verse Tracking & Favorites:** Tap verses to mark them as read, or star (`★`) favorite verses.
 - **Daily Verse & Random Chapter:** Offline date-keyed Daily Verse (jumps directly to the verse) and a Random Chapter picker with shake-gesture support.
 - **Progress, Habit Tree & Badges:** Track completed chapters, reading days, 6 Habit Tree growth stages, and 9 collectible badges.
+- **Online Reflection Notes (Supabase CRUD):** Create (`POST`), Read (`GET`), Update (`PATCH`), and Delete (`DELETE`) Bible reading notes synced to Supabase PostgreSQL, with local SQLite cache fallback when offline.
+- **Online Account & Local Session:** Sign Up and Login synced to Supabase (`users` table) with offline fallback for previously signed-in accounts.
 - **Daily Goals, Reminders & App Lock:** Set daily chapter goals with commitment notes (shown on Home), schedule local daily notifications, and protect access with device biometrics/PIN.
 - **Guided Onboarding:** Interactive spotlight tour across Home and Progress for new users.
 
@@ -28,9 +30,11 @@ Screen (src/app) → Context (src/data) → Repository & Domain (src/data, src/d
 1. **`ilt3` (`assets/database/ilt3.sqlite`)** — Read-only bundled Bible database (excluded from git; must be placed locally before running or building).
 2. **`meno.db`** — Writable local SQLite database for reading progress, goals, highlights, favorites, local accounts, and settings.
 
+- **Online Backend:** **Supabase** (`reading_notes` & `users` tables via PostgREST — schema in `supabase/schema.sql`, credentials in `.env` from `.env.example`).
+
 ## Run Locally
 
-Prerequisites: **Node.js 22**, **npm**, and an authorized local copy of `assets/database/ilt3.sqlite`.
+Prerequisites: **Node.js 22**, **npm**, an authorized local copy of `assets/database/ilt3.sqlite`, and a `.env` file (copied from `.env.example`) with your Supabase URL and publishable/anon key.
 
 ```bash
 npm ci
@@ -46,7 +50,7 @@ npm run android
 ## Verify
 
 ```bash
-npm test -- --runInBand   # 34 test suites / 338 tests passing
+npm test -- --runInBand   # 36 test suites / 350 tests passing
 npx tsc --noEmit          # TypeScript check
 npm run lint              # ESLint (expo lint)
 ```

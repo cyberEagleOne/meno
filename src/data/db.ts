@@ -74,6 +74,16 @@ export async function initProgressDb(): Promise<void> {
         total_verses INTEGER NOT NULL,
         PRIMARY KEY (book_id, chapter)
       );
+      CREATE TABLE IF NOT EXISTS reading_notes_cache (
+        id TEXT PRIMARY KEY,
+        book_id TEXT NOT NULL,
+        chapter INTEGER NOT NULL,
+        verse_ref TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
     logger.info("DATABASE", "sqlite_init_success");
   } catch (err: unknown) {

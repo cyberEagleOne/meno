@@ -341,6 +341,24 @@ export default function HomeScreen() {
           </Button>
         </Card>
 
+        <Card tone="surface" style={styles.randomCard}>
+          <View style={styles.randomIcon}>
+            <IconSpark size={26} color={colors.lavenderInk} />
+          </View>
+          <View style={styles.randomText}>
+            <Text style={styles.randomTitle}>Catatan Refleksi (Online)</Text>
+            <Text style={styles.randomBody}>Simpan doa dan perenunganmu ke cloud Supabase.</Text>
+          </View>
+          <Button
+            variant="primary"
+            full={false}
+            onPress={() => router.push("/notes" as any)}
+            accessibilityLabel="Buka catatan refleksi online"
+          >
+            Buka
+          </Button>
+        </Card>
+
         <View ref={journeyRef} collapsable={false}>
         <Pressable
           onPress={() => router.navigate("/progress")}

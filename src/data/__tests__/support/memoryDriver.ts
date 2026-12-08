@@ -67,6 +67,19 @@ export function createMemoryDriver(seed?: MemorySeed): MemoryDriver {
   for (const row of seed?.readingDays ?? []) {
     readingDays.set(row.day, row);
   }
+  const readingNotesCache = new Map<
+    string,
+    {
+      id: string;
+      book_id: string;
+      chapter: number;
+      verse_ref: string;
+      title: string;
+      content: string;
+      created_at: string;
+      updated_at: string;
+    }
+  >();
   const execLog: string[] = [];
   let runCount = 0;
   let failureRun: number | null = null;
@@ -120,6 +133,11 @@ export function createMemoryDriver(seed?: MemorySeed): MemoryDriver {
     async getAll<T>(sql: string): Promise<T[]> {
       if (/FROM reading_day/i.test(sql)) return [...readingDays.values()] as unknown as T[];
       if (/FROM completed/i.test(sql)) return [...completed.values()] as unknown as T[];
+      if (/FROM reading_notes_cache/i.test(sql)) {
+        return [...readingNotesCache.values()].sort((a, b) =>
+          b.updated_at.localeCompare(a.updated_at),
+        ) as unknown as T[];
+      }
       unsupported(sql);
     },
     async run(sql: string, ...params: unknown[]) {
@@ -156,6 +174,30 @@ export function createMemoryDriver(seed?: MemorySeed): MemoryDriver {
       if (/DELETE FROM completed/i.test(sql)) {
         const [book_id, chapter] = params as [string, number];
         completed.delete(`${book_id}:${chapter}`);
+        return;
+      }
+      if (/INSERT INTO reading_notes_cache/i.test(sql)) {
+        const [id, book_id, chapter, verse_ref, title, content, created_at, updated_at] =
+          params as [string, string, number, string, string, string, string, string];
+        readingNotesCache.set(id, {
+          id,
+          book_id,
+          chapter,
+          verse_ref,
+          title,
+          content,
+          created_at,
+          updated_at,
+        });
+        return;
+      }
+      if (/DELETE FROM reading_notes_cache WHERE id = \?/i.test(sql)) {
+        const [id] = params as [string];
+        readingNotesCache.delete(id);
+        return;
+      }
+      if (/DELETE FROM reading_notes_cache/i.test(sql)) {
+        readingNotesCache.clear();
         return;
       }
       unsupported(sql);
