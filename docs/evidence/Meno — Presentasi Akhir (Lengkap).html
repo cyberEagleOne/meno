@@ -226,9 +226,9 @@
     <div class="grid-2">
       <div>
         <div class="eyebrow">Presentasi Akhir · P14</div>
-        <h1>Meno: Membaca Kitab Suci dengan Tenang, Offline, dan Terarah</h1>
+        <h1>Meno: Membaca Kitab Suci dengan Tenang, Offline-First &amp; Terhubung Cloud</h1>
         <p class="subtitle">
-          Aplikasi Android untuk membangun kebiasaan membaca Kitab Suci secara rutin. Seluruh teks Alkitab (ILT3) dan progres pengguna tersimpan aman 100% di perangkat tanpa ketergantungan server.
+          Aplikasi Android untuk membangun kebiasaan membaca Kitab Suci secara rutin. Teks Alkitab (ILT3) dan progres tersimpan aman di perangkat, dilengkapi <strong>Supabase REST API</strong> untuk Catatan Refleksi (CRUD) dan akun pengguna online.
         </p>
       </div>
       <div style="display:flex; justify-content:center; gap:18px; align-items:center;">
@@ -237,7 +237,7 @@
         </div>
       </div>
     </div>
-    <div class="footer-note">Platform: Android ARM64 · Expo Router + React Native + SQLite Lokal</div>
+    <div class="footer-note">Platform: Android ARM64 · Expo Router + React Native + SQLite Lokal + Supabase REST API</div>
     <div class="slide-num">1 / 9</div>
   </section>
 
@@ -347,8 +347,8 @@
           <div class="card-body"><strong>Fitur inti selesai:</strong> Bible Reader, progres lokal, Ayat Harian, Pasal Acak, pengingat harian, kunci biometrik, haptik, dan lencana.</div>
         </div>
         <div class="card-light">
-          <div class="big-num">4</div>
-          <div class="card-body"><strong>Fitur tambahan:</strong> akun lokal (tanpa cloud), highlight &amp; bintang favorit ayat, target harian di Beranda, dan spotlight onboarding tour.</div>
+          <div class="big-num">5</div>
+          <div class="card-body"><strong>Fitur tambahan &amp; online:</strong> Catatan Refleksi Online (CRUD Supabase), akun online (<code>users</code>), highlight &amp; favorit ayat, target harian, dan spotlight tour.</div>
         </div>
         <div class="card-light">
           <div class="big-num">9 + 6</div>
@@ -382,46 +382,51 @@
   <!-- SLIDE 5: ARSITEKTUR APLIKASI -->
   <section class="slide dark">
     <div>
-      <h2>Arsitektur Aplikasi dan Penyimpanan Lokal</h2>
+      <h2>Arsitektur Aplikasi, Penyimpanan Lokal &amp; Supabase Cloud</h2>
       <div class="arch-flow">
         <div class="card-dark">
           <div class="card-title">1. Layar (Screens)</div>
-          <div class="card-body">Expo Router (`src/app`), komponen UI (`src/components`), dan interaksi pengguna.</div>
+          <div class="card-body">Expo Router (<code>src/app</code>), komponen UI (<code>src/components</code>), termasuk layar Catatan Refleksi &amp; Auth.</div>
         </div>
         <div class="arrow">→</div>
         <div class="card-dark">
-          <div class="card-title">2. Context State</div>
-          <div class="card-body">`ProgressContext`, `BibleContext`, `AccountContext`, `AppLockContext`, `TourContext`.</div>
+          <div class="card-title">2. Context &amp; Domain</div>
+          <div class="card-body">State (<code>Progress</code>, <code>Bible</code>, <code>Account</code>) serta validasi domain murni (<code>src/domain</code>).</div>
         </div>
         <div class="arrow">→</div>
         <div class="card-dark">
-          <div class="card-title">3. Repository &amp; Domain</div>
-          <div class="card-body">Validasi aturan murni (`src/domain`) dan kueri data terstruktur (`src/data`).</div>
+          <div class="card-title">3. Repository &amp; API</div>
+          <div class="card-body"><code>apiClient</code> (timeout, HTTP/JSON error) + <code>sqlDriver</code> untuk sinkronisasi online &amp; offline.</div>
         </div>
         <div class="arrow">→</div>
         <div class="card-dark">
-          <div class="card-title">4. SQLite Lokal</div>
-          <div class="card-body">Driver `expo-sqlite` untuk `ilt3` dan `meno.db` di perangkat.</div>
+          <div class="card-title">4. SQLite &amp; Supabase</div>
+          <div class="card-body">Database lokal (<code>ilt3</code>, <code>meno.db</code>) dan PostgreSQL Cloud <strong>Supabase</strong> (<code>/rest/v1/*</code>).</div>
         </div>
       </div>
       <table>
         <thead>
           <tr>
-            <th style="width:18%;">Database</th>
-            <th>Isi Data</th>
-            <th style="width:20%;">Mode Akses</th>
+            <th style="width:22%;">Database</th>
+            <th>Tabel &amp; Isi Data</th>
+            <th style="width:24%;">Mode Akses</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><strong>ilt3</strong></td>
+            <td><strong>ilt3 (SQLite Lokal)</strong></td>
             <td>66 kitab dan 1.189 pasal teks Kitab Suci Indonesian Literal Translation 3</td>
             <td>Read-only (Bundled)</td>
           </tr>
           <tr>
-            <td><strong>meno.db</strong></td>
-            <td>Progres bacaan, akun lokal, target harian, catatan komitmen, highlight ayat, bintang favorit, pengaturan</td>
-            <td>Baca-tulis (Lokal)</td>
+            <td><strong>meno.db (SQLite Lokal)</strong></td>
+            <td>Progres bacaan, target harian, highlight, favorit, pengaturan, sesi akun, &amp; <code>reading_notes_cache</code></td>
+            <td>Baca-tulis (Offline-First)</td>
+          </tr>
+          <tr>
+            <td><strong>Supabase (PostgreSQL)</strong></td>
+            <td>Tabel <code>reading_notes</code> (Catatan Refleksi) &amp; tabel <code>users</code> (Sign Up / Login) dengan RLS</td>
+            <td>Online REST API (GET, POST, PATCH, DELETE)</td>
           </tr>
         </tbody>
       </table>
@@ -472,7 +477,7 @@
         </div>
       </div>
     </div>
-    <div class="footer-note" style="color:#4A5550;">Alur lengkap berjalan offline di perangkat Android ARM64 tanpa memerlukan koneksi internet.</div>
+    <div class="footer-note" style="color:#4A5550;">Alur membaca berjalan offline di perangkat Android ARM64, sedangkan Catatan Refleksi &amp; Akun sinkron ke Supabase Online (dengan cache fallback).</div>
     <div class="slide-num">6 / 9</div>
   </section>
 
@@ -529,8 +534,8 @@
       <h2>Pengujian Otomatis, CI, dan Status UAT</h2>
       <div class="grid-3" style="margin-bottom:18px;">
         <div class="card-light">
-          <div class="big-num">338</div>
-          <div class="card-body"><strong>test lulus, 0 gagal</strong> pada <strong>34 test suite</strong> Jest &amp; <code>jest-expo</code> (terbaru pada commit <code>581abf4</code>).</div>
+          <div class="big-num">350</div>
+          <div class="card-body"><strong>test lulus, 0 gagal</strong> pada <strong>36 test suite</strong> Jest &amp; <code>jest-expo</code> (termasuk 6+ unit test API Supabase).</div>
         </div>
         <div class="card-light">
           <div class="big-num">3 / 3</div>
@@ -551,7 +556,7 @@
         <tbody>
           <tr>
             <td><strong>Unit &amp; Component Test (Jest)</strong></td>
-            <td>34 suite / 338 test lulus (domain, repository SQLite, komponen UI, layanan)</td>
+            <td>36 suite / 350 test lulus (domain, repository SQLite, API Supabase CRUD + error handling, UI, layanan)</td>
           </tr>
           <tr>
             <td><strong>Static Analysis (TS &amp; ESLint)</strong></td>

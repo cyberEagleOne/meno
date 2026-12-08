@@ -1,6 +1,6 @@
 # P14 — Final Presentation
 
-**Meno — Aplikasi Membaca Kitab Suci yang Tenang dan Offline**
+**Meno — Aplikasi Membaca Kitab Suci yang Tenang (Offline-First + Supabase Cloud Sync)**
 
 Dokumen ini disiapkan sebagai panduan presentasi akhir. Bahasa dibuat sederhana agar mudah disampaikan saat demo. Semua klaim teknis mengacu pada repository dan bukti yang tersedia.
 
@@ -63,7 +63,8 @@ Target MVP awal adalah:
 | Kunci aplikasi | Selesai | Biometrik/PIN perangkat dan grace period 10 menit |
 | Haptik/getaran | Selesai | Getaran singkat saat pasal baru ditandai selesai |
 | Lencana dan progres | Selesai | 9 lencana dan 6 tahap pohon kebiasaan |
-| Akun lokal | Fitur tambahan | Daftar, masuk, keluar; tidak ada cloud |
+| Akun pengguna (Online + Lokal) | Selesai | Daftar & masuk sinkron ke tabel `users` Supabase (dengan fallback cache lokal) |
+| Catatan Refleksi (Online CRUD) | Selesai | `GET`, `POST`, `PATCH`, `DELETE` ke tabel `reading_notes` Supabase + picker Kitab/Pasal/Ayat dari ILT3 & cache offline |
 | Highlight dan favorit ayat | Fitur tambahan | Tersimpan di SQLite lokal |
 | Target bacaan harian | Fitur tambahan | Target dan catatan komitmen |
 | Spotlight onboarding | Fitur tambahan | Tur singkat di Home dan Progress |
@@ -115,22 +116,22 @@ Meno memakai **Expo Router** dengan navigasi berbasis file:
 - **Domain** berisi aturan murni, seperti validasi target dan perhitungan lencana.
 - **Services** menangani kemampuan perangkat seperti notifikasi dan sensor.
 
-### Database lokal
+### Database lokal dan cloud (Supabase)
 
-Meno memakai dua database SQLite:
+Meno memakai kombinasi **SQLite lokal** dan **Supabase PostgreSQL Cloud**:
 
-1. **`ilt3`** — database Bible yang dibaca saja.
-2. **`meno.db`** — database aplikasi untuk progres, akun lokal, target, pengaturan, highlight, dan favorit.
-
-Tidak ada backend atau database cloud.
+1. **`ilt3` (SQLite Lokal)** — database Bible read-only (66 kitab, 1.189 pasal).
+2. **`meno.db` (SQLite Lokal)** — database aplikasi untuk progres, target, pengaturan, highlight, favorit, sesi akun, dan `reading_notes_cache`.
+3. **`Supabase` (PostgreSQL Cloud via REST API)** — backend online untuk tabel `reading_notes` (CRUD `GET`, `POST`, `PATCH`, `DELETE`) dan tabel `users` (Sign Up & Login online).
 
 ### Alur data sederhana
 
 ```text
-Layar → Context → Repository → SQLite → Database lokal
+Offline-first: Layar → Context → Repository → SQLite (ilt3 / meno.db)
+Online API:    Layar → Repository & Validasi → apiClient (fetch) → Supabase REST API (/rest/v1/*)
 ```
 
-Contoh: saat pengguna menekan “Tandai selesai”, layar memanggil context, context memanggil repository, repository menulis ke `meno.db`, lalu tampilan progres diperbarui.
+Contoh: saat pengguna menambah, mengubah, atau menghapus Catatan Refleksi, aplikasi mengirim request `POST`/`PATCH`/`DELETE` ke Supabase lalu menyinkronkan ke cache lokal `reading_notes_cache` di `meno.db`. Jika koneksi internet terputus, aplikasi otomatis *fallback* membaca cache lokal.
 
 ---
 
@@ -221,8 +222,8 @@ Ini adalah skenario kegagalan yang didukung UI dan mudah ditunjukkan:
 
 ### Bukti otomatis
 
-- Repository memiliki **34 file test** pada HEAD yang diaudit.
-- Hasil lengkap terbaru: **34 suite / 338 test lulus / 0 gagal / 0 dilewati** (juga terdapat arsip historis **26 suite / 316 test** tanggal 2026-11-26).
+- Repository memiliki **36 file test** pada HEAD terbaru.
+- Hasil lengkap terbaru: **36 suite / 350 test lulus / 0 gagal / 0 dilewati** (termasuk 6+ unit test API wajib: model valid, model invalid, API `GET/POST/PATCH/DELETE` sukses, data kosong, HTTP gagal, JSON rusak, dan *offline fallback*).
 - CI terbaru: **GitHub Actions** pada commit `581abf4` (`tsc --noEmit`, `npm run lint`, `npm test`), status **success**.
 - Build Android di CI **dilewati** karena database ILT3 tidak tersedia di checkout publik.
 
@@ -289,19 +290,19 @@ Isi: reader Bible, progres, Ayat Harian offline, Pasal Acak.
 **Catatan pembicara:**
 “Fitur utamanya adalah membaca dari database lokal, lalu menandai pasal selesai agar progres terlihat.”
 
-### Slide 4 — Fitur Tambahan
+### Slide 4 — Fitur Tambahan & Integrasi Online
 
-Isi: akun lokal, highlight, favorit, target harian, onboarding, pengingat, kunci aplikasi, lencana.
-
-**Catatan pembicara:**
-“Selain target awal, saya menambahkan fitur pendukung agar aplikasi terasa lebih lengkap tanpa menambah backend.”
-
-### Slide 5 — Arsitektur
-
-Isi: diagram Mermaid, penjelasan singkat dua database.
+Isi: akun online (`users`), catatan refleksi online (`reading_notes` CRUD), highlight, favorit, target harian, onboarding, pengingat, kunci aplikasi, lencana.
 
 **Catatan pembicara:**
-“Aplikasi memakai Expo Router. Data mengalir dari layar ke context, repository, lalu SQLite lokal. Ada dua database: ILT3 untuk Bible dan meno.db untuk data pengguna.”
+“Selain fitur membaca offline, Meno terhubung ke Supabase REST API untuk Sign Up/Login dan Catatan Refleksi (`GET`, `POST`, `PATCH`, `DELETE`) lengkap dengan cache lokal saat offline.”
+
+### Slide 5 — Arsitektur & Database (Lokal + Supabase)
+
+Isi: diagram alur, penjelasan dua database lokal (`ilt3`, `meno.db`) dan database cloud **Supabase** (`reading_notes`, `users`).
+
+**Catatan pembicara:**
+“Aplikasi memakai Expo Router dengan arsitektur hybrid. Data Alkitab dan progres tersimpan di SQLite lokal (`ilt3` & `meno.db`), sedangkan Catatan Refleksi dan akun terhubung ke PostgreSQL Supabase melalui REST API.”
 
 ### Slide 6 — Demo Langsung
 
