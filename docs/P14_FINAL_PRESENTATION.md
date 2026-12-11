@@ -4,7 +4,7 @@
 
 Dokumen ini disiapkan sebagai panduan presentasi akhir. Bahasa dibuat sederhana agar mudah disampaikan saat demo. Semua klaim teknis mengacu pada repository dan bukti yang tersedia.
 
-> Catatan kejujuran: aplikasi sudah diuji secara otomatis dan diuji manual oleh pengembang, tetapi **UAT dengan partisipan eksternal belum terdokumentasi**. Jangan menyebut jumlah penguji atau hasil kuesioner yang tidak ada buktinya.
+> Catatan kejujuran: aplikasi sudah diuji secara otomatis, diuji manual oleh pengembang, dan **diuji UAT bersama 2 partisipan keluarga (adik pengembang)**—keduanya memahami aplikasi dengan baik dengan masukan fitur pencarian (*search*) kitab/pasal, sedangkan UAT eksternal skala lebih luas belum terdokumentasi. Jangan mengklaim jumlah penguji di luar bukti tersebut.
 
 ---
 
@@ -73,7 +73,7 @@ Target MVP awal adalah:
 
 - Implementasi tidak otomatis berarti semua fitur sudah diuji di perangkat fisik terbaru.
 - Bukti perangkat fisik yang tersimpan sebagian besar adalah startup dan beberapa tangkapan layar historis.
-- UAT eksternal belum terdokumentasi.
+- UAT awal dilakukan bersama 2 partisipan keluarga (adik pengembang); UAT eksternal skala lebih luas belum terdokumentasi.
 
 ---
 
@@ -218,7 +218,7 @@ Ini adalah skenario kegagalan yang didukung UI dan mudah ditunjukkan:
 2. **Pemeriksaan statis** dengan TypeScript dan ESLint.
 3. **CI GitHub Actions** untuk test, type check, dan lint.
 4. **Uji manual pengembang** di Expo Go dan perangkat Android.
-5. **UAT** — belum terdokumentasi.
+5. **UAT awal (2 partisipan keluarga — adik pengembang)** — sudah dilakukan; UAT eksternal di luar keluarga belum terdokumentasi.
 
 ### Bukti otomatis
 
@@ -226,6 +226,13 @@ Ini adalah skenario kegagalan yang didukung UI dan mudah ditunjukkan:
 - Hasil lengkap terbaru: **36 suite / 350 test lulus / 0 gagal / 0 dilewati** (termasuk 6+ unit test API wajib: model valid, model invalid, API `GET/POST/PATCH/DELETE` sukses, data kosong, HTTP gagal, JSON rusak, dan *offline fallback*).
 - CI terbaru: **GitHub Actions** pada commit `581abf4` (`tsc --noEmit`, `npm run lint`, `npm test`), status **success**.
 - Build Android di CI **dilewati** karena database ILT3 tidak tersedia di checkout publik.
+
+### Hasil UAT (2 Partisipan — Adik Pengembang)
+
+- **Partisipan:** 2 orang (adik-adik pengembang).
+- **Pemahaman aplikasi:** Keduanya berhasil memahami konsep, tujuan, dan alur penggunaan aplikasi Meno dengan baik.
+- **Masukan (input) perbaikan:** Penambahan/penyempurnaan fitur pencarian (*search*) pada pencarian kitab atau pasal agar lebih cepat ditemukan.
+- **Hasil lainnya:** Seluruh alur dan fitur lain yang dicoba dinilai aman dan berjalan lancar.
 
 ### Bukti manual pengembang
 
@@ -263,7 +270,7 @@ Ini adalah skenario kegagalan yang didukung UI dan mudah ditunjukkan:
 - **Issue #5:** hak distribusi database ILT3 belum dipastikan. Dampak: database tidak boleh dibagikan sembarangan.
 - **Issue #6–#10:** verifikasi perangkat untuk SQLite restart, notifikasi, shake, biometrik, dan aksesibilitas masih perlu dilengkapi.
 - **Web:** driver localStorage hanya mendukung progres, bukan seluruh fitur. Dampak: demo dilakukan di Android.
-- **UAT:** belum ada bukti partisipan eksternal. Dampak: presentasi harus membedakan uji otomatis, uji pengembang, dan UAT.
+- **UAT:** UAT awal sudah dilakukan dengan 2 adik pengembang (memahami aplikasi dengan baik; masukan fitur *search* kitab/pasal; sisanya aman), namun UAT eksternal di luar lingkup keluarga belum terdokumentasi. Dampak: presentasi harus tetap membedakan uji otomatis, uji pengembang, UAT keluarga, dan UAT eksternal.
 
 ---
 
@@ -323,7 +330,7 @@ Isi: target `3.5` atau catatan terlalu pendek ditolak.
 Isi: Jest, TypeScript, lint, CI, uji manual, status UAT.
 
 **Catatan pembicara:**
-“Pengujian otomatis dan uji manual pengembang sudah ada. UAT dengan partisipan eksternal belum terdokumentasi, jadi saya tidak akan mengklaim lebih dari itu.”
+“Pengujian otomatis dan uji manual pengembang sudah lengkap. Untuk UAT, saya sudah mengujinya bersama 2 adik saya: keduanya berhasil memahami aplikasi Meno dengan baik, dengan masukan adanya fitur search untuk pencarian kitab atau pasal, dan bagian lainnya aman.”
 
 ### Slide 9 — Temuan, Keterbatasan, dan Penutup
 
