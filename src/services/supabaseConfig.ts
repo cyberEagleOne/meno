@@ -22,7 +22,11 @@ export function isSupabaseConfigured(): boolean {
   return getSupabaseConfig() !== null;
 }
 
-export function buildSupabaseHeaders(anonKey: string, extra?: Record<string, string>): Record<string, string> {
+export function buildSupabaseHeaders(
+  anonKey: string,
+  extra?: Record<string, string>,
+  accessToken?: string | null,
+): Record<string, string> {
   const headers: Record<string, string> = {
     apikey: anonKey,
     "Content-Type": "application/json",
@@ -30,9 +34,12 @@ export function buildSupabaseHeaders(anonKey: string, extra?: Record<string, str
     ...extra,
   };
 
-  // Legacy anon keys are JWTs (eyJ...) and work with Bearer auth;
-  // newer sb_publishable_ keys must only be sent in the apikey header.
-  if (anonKey.startsWith("eyJ")) {
+  const trimmedToken = accessToken?.trim();
+  if (trimmedToken) {
+    headers.Authorization = `Bearer ${trimmedToken}`;
+  } else if (anonKey.startsWith("eyJ")) {
+    // Legacy anon keys are JWTs (eyJ...) and work with Bearer auth when no
+    // user access token is supplied; sb_publishable_ keys only use apikey.
     headers.Authorization = `Bearer ${anonKey}`;
   }
 

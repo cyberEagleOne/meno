@@ -83,6 +83,7 @@ export default function RootLayout() {
                       <Stack.Screen name="random-chapter" />
                       <Stack.Screen name="notes" />
                       <Stack.Screen name="settings" />
+                      <Stack.Screen name="auth/callback" />
                     </Stack>
                   </AccountGate>
                 </AccountProvider>
@@ -205,7 +206,7 @@ function AppLockGate({ children }: { children: ReactNode }) {
 
 /** Shows the login / sign-up screen when no local account is signed in. */
 function AccountGate({ children }: { children: ReactNode }) {
-  const { status, user, retry } = useAccount();
+  const { status, user, pendingRecovery, retry } = useAccount();
   const { retry: reloadProgress } = useProgress();
   const prevUserId = useRef<number | null | undefined>(undefined);
 
@@ -244,7 +245,7 @@ function AccountGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!user) return <AuthScreen />;
+  if (!user || pendingRecovery) return <AuthScreen />;
   return children;
 }
 

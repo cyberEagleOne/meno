@@ -4,18 +4,20 @@ import {
   type ReadingNote,
   type ReadingNoteInput,
 } from "../domain/readingNote";
-import { requestJson, type FetchLike } from "../services/apiClient";
+import { ApiHttpError, requestJson, type FetchLike } from "../services/apiClient";
 import { logger } from "../services/logger";
 import {
   buildSupabaseHeaders,
   getSupabaseConfig,
   type SupabaseConfig,
 } from "../services/supabaseConfig";
+import { getValidAccessToken, refreshAuthSession } from "./accountRepository";
 import { getSqlDriver } from "./sqlDriver";
 
 export interface ReadingNoteApiOptions {
   config?: SupabaseConfig | null;
   fetchImpl?: FetchLike;
+  accessToken?: string;
 }
 
 export interface LoadNotesResult {
@@ -48,6 +50,44 @@ function resolveConfig(options?: ReadingNoteApiOptions): SupabaseConfig {
     );
   }
   return cfg;
+}
+
+async function resolveAccessToken(
+  cfg: SupabaseConfig,
+  options?: ReadingNoteApiOptions,
+): Promise<string> {
+  if (options?.accessToken !== undefined) {
+    const trimmed = options.accessToken.trim();
+    if (!trimmed) {
+      throw new Error("Token autentikasi tidak tersedia. Silakan masuk kembali.");
+    }
+    return trimmed;
+  }
+  return getValidAccessToken({ config: cfg, fetchImpl: options?.fetchImpl });
+}
+
+async function requestAuthenticatedJson<T>(
+  cfg: SupabaseConfig,
+  options: ReadingNoteApiOptions | undefined,
+  runRequest: (accessToken: string) => Promise<T>,
+): Promise<T> {
+  const token = await resolveAccessToken(cfg, options);
+  try {
+    return await runRequest(token);
+  } catch (err: unknown) {
+    if (
+      err instanceof ApiHttpError &&
+      err.status === 401 &&
+      options?.accessToken === undefined
+    ) {
+      const refreshed = await refreshAuthSession({
+        config: cfg,
+        fetchImpl: options?.fetchImpl,
+      });
+      return runRequest(refreshed.accessToken);
+    }
+    throw err;
+  }
 }
 
 function toCachedRow(row: CachedNoteRow): ReadingNote {
@@ -128,11 +168,13 @@ async function deleteCachedReadingNote(id: string): Promise<void> {
 export async function fetchReadingNotes(options?: ReadingNoteApiOptions): Promise<ReadingNote[]> {
   const cfg = resolveConfig(options);
   const endpoint = `${cfg.url}/rest/v1/reading_notes?select=*&order=updated_at.desc`;
-  const data = await requestJson<unknown>(endpoint, {
-    method: "GET",
-    headers: buildSupabaseHeaders(cfg.anonKey),
-    fetchImpl: options?.fetchImpl,
-  });
+  const data = await requestAuthenticatedJson<unknown>(cfg, options, (accessToken) =>
+    requestJson<unknown>(endpoint, {
+      method: "GET",
+      headers: buildSupabaseHeaders(cfg.anonKey, undefined, accessToken),
+      fetchImpl: options?.fetchImpl,
+    }),
+  );
 
   if (data === null) {
     return [];
@@ -199,12 +241,14 @@ export async function createReadingNote(
   };
 
   const endpoint = `${cfg.url}/rest/v1/reading_notes`;
-  const data = await requestJson<unknown>(endpoint, {
-    method: "POST",
-    headers: buildSupabaseHeaders(cfg.anonKey, { Prefer: "return=representation" }),
-    body: JSON.stringify(payload),
-    fetchImpl: options?.fetchImpl,
-  });
+  const data = await requestAuthenticatedJson<unknown>(cfg, options, (accessToken) =>
+    requestJson<unknown>(endpoint, {
+      method: "POST",
+      headers: buildSupabaseHeaders(cfg.anonKey, { Prefer: "return=representation" }, accessToken),
+      body: JSON.stringify(payload),
+      fetchImpl: options?.fetchImpl,
+    }),
+  );
 
   if (!Array.isArray(data) || data.length === 0) {
     throw new Error("Server tidak mengembalikan catatan yang baru dibuat.");
@@ -245,12 +289,14 @@ export async function updateReadingNote(
   };
 
   const endpoint = `${cfg.url}/rest/v1/reading_notes?id=eq.${encodeURIComponent(id)}`;
-  const data = await requestJson<unknown>(endpoint, {
-    method: "PATCH",
-    headers: buildSupabaseHeaders(cfg.anonKey, { Prefer: "return=representation" }),
-    body: JSON.stringify(payload),
-    fetchImpl: options?.fetchImpl,
-  });
+  const data = await requestAuthenticatedJson<unknown>(cfg, options, (accessToken) =>
+    requestJson<unknown>(endpoint, {
+      method: "PATCH",
+      headers: buildSupabaseHeaders(cfg.anonKey, { Prefer: "return=representation" }, accessToken),
+      body: JSON.stringify(payload),
+      fetchImpl: options?.fetchImpl,
+    }),
+  );
 
   if (!Array.isArray(data) || data.length === 0) {
     throw new Error("Catatan tidak ditemukan di server untuk diperbarui.");
@@ -275,11 +321,13 @@ export async function deleteReadingNote(
 
   const cfg = resolveConfig(options);
   const endpoint = `${cfg.url}/rest/v1/reading_notes?id=eq.${encodeURIComponent(id)}`;
-  await requestJson<unknown>(endpoint, {
-    method: "DELETE",
-    headers: buildSupabaseHeaders(cfg.anonKey),
-    fetchImpl: options?.fetchImpl,
-  });
+  await requestAuthenticatedJson<unknown>(cfg, options, (accessToken) =>
+    requestJson<unknown>(endpoint, {
+      method: "DELETE",
+      headers: buildSupabaseHeaders(cfg.anonKey, undefined, accessToken),
+      fetchImpl: options?.fetchImpl,
+    }),
+  );
 
   await deleteCachedReadingNote(id).catch(() => {});
 }

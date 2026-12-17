@@ -1,4 +1,5 @@
-import { initProgressDb } from "../db";
+import { AUTH_SESSION_SETTING_KEY } from "../accountRepository";
+import { initProgressDb, setAppSetting } from "../db";
 import {
   createReadingNote,
   deleteReadingNote,
@@ -14,6 +15,7 @@ const TEST_CONFIG = {
   url: "https://example.supabase.co",
   anonKey: "test-anon-key",
 };
+const TEST_TOKEN = "jwt_user_token_123";
 
 function mockResponse(body: string, status = 200): Response {
   return {
@@ -34,8 +36,10 @@ describe("readingNoteRepository API & persistence integration", () => {
   });
 
   it("1. accepts valid model data on GET", async () => {
-    const fetchMock: FetchLike = async () =>
-      mockResponse(
+    let authHeader: string | undefined;
+    const fetchMock: FetchLike = async (_input, init) => {
+      authHeader = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      return mockResponse(
         JSON.stringify([
           {
             id: "n1",
@@ -49,8 +53,14 @@ describe("readingNoteRepository API & persistence integration", () => {
           },
         ]),
       );
+    };
 
-    const notes = await fetchReadingNotes({ config: TEST_CONFIG, fetchImpl: fetchMock });
+    const notes = await fetchReadingNotes({
+      config: TEST_CONFIG,
+      accessToken: TEST_TOKEN,
+      fetchImpl: fetchMock,
+    });
+    expect(authHeader).toBe(`Bearer ${TEST_TOKEN}`);
     expect(notes).toHaveLength(1);
     expect(notes[0].title).toBe("Kasih Terbesar");
     expect(notes[0].bookId).toBe("Yohanes");
@@ -69,13 +79,13 @@ describe("readingNoteRepository API & persistence integration", () => {
         ]),
       );
 
-    await expect(fetchReadingNotes({ config: TEST_CONFIG, fetchImpl: fetchMock })).rejects.toThrow(
-      "tidak lengkap",
-    );
+    await expect(
+      fetchReadingNotes({ config: TEST_CONFIG, accessToken: TEST_TOKEN, fetchImpl: fetchMock }),
+    ).rejects.toThrow("tidak lengkap");
   });
 
   it("3. handles API success for POST, PATCH, and DELETE", async () => {
-    const calls: { method: string; url: string }[] = [];
+    const calls: { method: string; url: string; auth?: string }[] = [];
     const sampleRow = {
       id: "note_123",
       book_id: "Kejadian",
@@ -89,7 +99,8 @@ describe("readingNoteRepository API & persistence integration", () => {
 
     const fetchMock: FetchLike = async (input, init) => {
       const method = init?.method ?? "GET";
-      calls.push({ method, url: String(input) });
+      const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      calls.push({ method, url: String(input), auth });
       if (method === "POST") {
         return mockResponse(JSON.stringify([sampleRow]), 201);
       }
@@ -113,7 +124,7 @@ describe("readingNoteRepository API & persistence integration", () => {
         title: "Awal Penciptaan",
         content: "Pada mulanya Allah menciptakan langit dan bumi.",
       },
-      { config: TEST_CONFIG, fetchImpl: fetchMock },
+      { config: TEST_CONFIG, accessToken: TEST_TOKEN, fetchImpl: fetchMock },
     );
     expect(created.id).toBe("note_123");
 
@@ -126,13 +137,18 @@ describe("readingNoteRepository API & persistence integration", () => {
         title: "Awal Penciptaan (Edit)",
         content: "Pada mulanya Allah menciptakan langit dan bumi.",
       },
-      { config: TEST_CONFIG, fetchImpl: fetchMock },
+      { config: TEST_CONFIG, accessToken: TEST_TOKEN, fetchImpl: fetchMock },
     );
     expect(updated.title).toBe("Awal Penciptaan (Edit)");
 
-    await deleteReadingNote("note_123", { config: TEST_CONFIG, fetchImpl: fetchMock });
+    await deleteReadingNote("note_123", {
+      config: TEST_CONFIG,
+      accessToken: TEST_TOKEN,
+      fetchImpl: fetchMock,
+    });
 
     expect(calls.map((c) => c.method)).toEqual(["POST", "PATCH", "DELETE"]);
+    expect(calls.every((c) => c.auth === `Bearer ${TEST_TOKEN}`)).toBe(true);
   });
 
   it("4. returns empty array when API returns empty data", async () => {
@@ -140,10 +156,18 @@ describe("readingNoteRepository API & persistence integration", () => {
     const fetchEmptyBody: FetchLike = async () => mockResponse("", 200);
 
     await expect(
-      fetchReadingNotes({ config: TEST_CONFIG, fetchImpl: fetchEmptyArray }),
+      fetchReadingNotes({
+        config: TEST_CONFIG,
+        accessToken: TEST_TOKEN,
+        fetchImpl: fetchEmptyArray,
+      }),
     ).resolves.toEqual([]);
     await expect(
-      fetchReadingNotes({ config: TEST_CONFIG, fetchImpl: fetchEmptyBody }),
+      fetchReadingNotes({
+        config: TEST_CONFIG,
+        accessToken: TEST_TOKEN,
+        fetchImpl: fetchEmptyBody,
+      }),
     ).resolves.toEqual([]);
   });
 
@@ -151,7 +175,7 @@ describe("readingNoteRepository API & persistence integration", () => {
     const fetchMock: FetchLike = async () => mockResponse("Internal Server Error", 500);
 
     await expect(
-      fetchReadingNotes({ config: TEST_CONFIG, fetchImpl: fetchMock }),
+      fetchReadingNotes({ config: TEST_CONFIG, accessToken: TEST_TOKEN, fetchImpl: fetchMock }),
     ).rejects.toBeInstanceOf(ApiHttpError);
   });
 
@@ -159,8 +183,50 @@ describe("readingNoteRepository API & persistence integration", () => {
     const fetchMock: FetchLike = async () => mockResponse("<html>Not JSON</html>", 200);
 
     await expect(
-      fetchReadingNotes({ config: TEST_CONFIG, fetchImpl: fetchMock }),
+      fetchReadingNotes({ config: TEST_CONFIG, accessToken: TEST_TOKEN, fetchImpl: fetchMock }),
     ).rejects.toBeInstanceOf(ApiJsonError);
+  });
+
+  it("requires an authenticated session token and auto-refreshes on 401", async () => {
+    await expect(
+      fetchReadingNotes({ config: TEST_CONFIG, fetchImpl: async () => mockResponse("[]") }),
+    ).rejects.toThrow("belum masuk");
+
+    await setAppSetting(
+      AUTH_SESSION_SETTING_KEY,
+      JSON.stringify({
+        accountId: 1,
+        remoteUserId: "uuid-1",
+        accessToken: "jwt_old",
+        refreshToken: "jwt_refresh_1",
+        expiresAt: Date.now() + 300_000,
+        source: "supabase_auth",
+      }),
+    );
+
+    const seenAuthHeaders: string[] = [];
+    const fetchMock: FetchLike = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/auth/v1/token?grant_type=refresh_token")) {
+        return mockResponse(
+          JSON.stringify({
+            access_token: "jwt_new",
+            refresh_token: "jwt_refresh_2",
+            expires_in: 3600,
+          }),
+        );
+      }
+      const auth = (init?.headers as Record<string, string> | undefined)?.Authorization ?? "";
+      seenAuthHeaders.push(auth);
+      if (auth === "Bearer jwt_old") {
+        return mockResponse("Unauthorized", 401);
+      }
+      return mockResponse("[]", 200);
+    };
+
+    const notes = await fetchReadingNotes({ config: TEST_CONFIG, fetchImpl: fetchMock });
+    expect(notes).toEqual([]);
+    expect(seenAuthHeaders).toEqual(["Bearer jwt_old", "Bearer jwt_new"]);
   });
 
   it("falls back to local SQLite cache when online API fails", async () => {
@@ -182,6 +248,7 @@ describe("readingNoteRepository API & persistence integration", () => {
 
     const onlineResult = await loadReadingNotesWithFallback({
       config: TEST_CONFIG,
+      accessToken: TEST_TOKEN,
       fetchImpl: onlineFetch,
     });
     expect(onlineResult.source).toBe("online_api");
@@ -193,6 +260,7 @@ describe("readingNoteRepository API & persistence integration", () => {
 
     const offlineResult = await loadReadingNotesWithFallback({
       config: TEST_CONFIG,
+      accessToken: TEST_TOKEN,
       fetchImpl: offlineFetch,
     });
     expect(offlineResult.source).toBe("local_cache");

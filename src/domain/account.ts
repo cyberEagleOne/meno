@@ -5,6 +5,17 @@ export interface AccountUser {
   createdAt: string;
 }
 
+export type AuthSessionSource = "supabase_auth" | "local_token";
+
+export interface AuthSession {
+  accountId: number;
+  remoteUserId?: string;
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+  source: AuthSessionSource;
+}
+
 export interface SignUpInput {
   name: string;
   email: string;
@@ -17,6 +28,15 @@ export interface LoginInput {
   password: string;
 }
 
+export const AUTH_CALLBACK_URL = "meno://auth/callback";
+
+export interface AuthCallbackPayload {
+  accessToken: string;
+  refreshToken?: string;
+  expiresIn?: number;
+  type: string;
+}
+
 export interface ValidationResult {
   valid: boolean;
   error?: string;
@@ -26,6 +46,66 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+export function validateEmailInput(email: string): ValidationResult {
+  if (!EMAIL_REGEX.test(normalizeEmail(email))) {
+    return { valid: false, error: "Masukkan alamat email yang valid." };
+  }
+  return { valid: true };
+}
+
+export function validateNewPasswordInput(
+  password: string,
+  confirmPassword: string,
+): ValidationResult {
+  if (password.length < 6) {
+    return { valid: false, error: "Kata sandi minimal 6 karakter." };
+  }
+  if (password !== confirmPassword) {
+    return { valid: false, error: "Konfirmasi kata sandi tidak cocok." };
+  }
+  return { valid: true };
+}
+
+/** Parses Supabase Auth redirect fragment/query parameters from `meno://auth/callback#...`. */
+export function parseAuthCallbackUrl(url: string): AuthCallbackPayload | null {
+  if (!url || !url.startsWith(AUTH_CALLBACK_URL)) {
+    return null;
+  }
+
+  const hashIdx = url.indexOf("#");
+  const queryIdx = url.indexOf("?");
+  const rawFragment = hashIdx >= 0 ? url.slice(hashIdx + 1) : "";
+  const rawQuery =
+    queryIdx >= 0 ? url.slice(queryIdx + 1, hashIdx >= 0 ? hashIdx : undefined) : "";
+
+  const params = new URLSearchParams(rawFragment || rawQuery);
+  if (!rawFragment && rawQuery) {
+    // Already parsed query.
+  } else if (rawFragment && rawQuery) {
+    const qParams = new URLSearchParams(rawQuery);
+    qParams.forEach((value, key) => {
+      if (!params.has(key)) params.set(key, value);
+    });
+  }
+
+  const accessToken = params.get("access_token")?.trim();
+  if (!accessToken) {
+    return null;
+  }
+
+  const refreshToken = params.get("refresh_token")?.trim() || undefined;
+  const rawExpiresIn = Number(params.get("expires_in"));
+  const expiresIn = Number.isFinite(rawExpiresIn) && rawExpiresIn > 0 ? rawExpiresIn : undefined;
+  const type = params.get("type")?.trim().toLowerCase() || "signup";
+
+  return {
+    accessToken,
+    refreshToken,
+    expiresIn,
+    type,
+  };
 }
 
 export function validateSignUpInput(input: SignUpInput): ValidationResult {
@@ -174,8 +254,8 @@ export function sha256Hex(input: string): string {
     .join("");
 }
 
-export function generateSalt(): string {
-  const bytes = new Uint8Array(16);
+export function generateSalt(byteLength = 16): string {
+  const bytes = new Uint8Array(byteLength);
   if (typeof globalThis.crypto?.getRandomValues === "function") {
     globalThis.crypto.getRandomValues(bytes);
   } else {
@@ -186,6 +266,52 @@ export function generateSalt(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+export function generateSessionToken(): string {
+  return `meno_tok_${generateSalt(32)}`;
+}
+
 export function hashPassword(password: string, salt: string): string {
   return sha256Hex(`${salt}:${password}`);
+}
+
+const LOCAL_HASH_PREFIX = "v2";
+const LOCAL_HASH_ROUNDS = 1000;
+
+/** Key-stretched local password digest for offline verification fallback. */
+export function hashLocalPassword(password: string, salt: string, rounds = LOCAL_HASH_ROUNDS): string {
+  let digest = sha256Hex(`${salt}:${password}`);
+  for (let i = 1; i < rounds; i++) {
+    digest = sha256Hex(`${salt}:${digest}`);
+  }
+  return `${LOCAL_HASH_PREFIX}$${rounds}$${digest}`;
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+export function verifyPasswordHash(password: string, salt: string, storedHash: string): boolean {
+  if (storedHash.startsWith(`${LOCAL_HASH_PREFIX}$`)) {
+    const parts = storedHash.split("$");
+    const rounds = Number(parts[1]);
+    if (parts.length !== 3 || !Number.isInteger(rounds) || rounds < 1) {
+      return false;
+    }
+    const candidate = hashLocalPassword(password, salt, rounds);
+    return constantTimeEqual(candidate, storedHash);
+  }
+  return constantTimeEqual(hashPassword(password, salt), storedHash);
+}
+
+export function isSessionExpired(
+  session: Pick<AuthSession, "expiresAt">,
+  nowMs: number = Date.now(),
+  bufferMs: number = 30_000,
+): boolean {
+  return !Number.isFinite(session.expiresAt) || nowMs + bufferMs >= session.expiresAt;
 }

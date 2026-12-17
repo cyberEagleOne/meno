@@ -13,16 +13,30 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAccount } from "../../data/accountContext";
-import { validateLoginInput, validateSignUpInput } from "../../domain/account";
+import {
+  validateEmailInput,
+  validateLoginInput,
+  validateNewPasswordInput,
+  validateSignUpInput,
+} from "../../domain/account";
 import { colors, fonts, radius, space } from "../../theme/colors";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { MenoMark } from "./MenoMark";
 
-type AuthMode = "login" | "signup";
+type AuthMode = "login" | "signup" | "forgot";
 
 export function AuthScreen() {
-  const { busy, login, signUp } = useAccount();
+  const {
+    busy,
+    pendingRecovery,
+    login,
+    signUp,
+    requestPasswordReset,
+    resendConfirmation,
+    completePasswordRecovery,
+    cancelPasswordRecovery,
+  } = useAccount();
   const [mode, setMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -30,6 +44,8 @@ export function AuthScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [canResendConfirmation, setCanResendConfirmation] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
 
@@ -56,10 +72,69 @@ export function AuthScreen() {
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
     setError(null);
+    setNotice(null);
+    setCanResendConfirmation(false);
+    if (pendingRecovery) {
+      cancelPasswordRecovery();
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    setError(null);
+    setNotice(null);
+    const check = validateEmailInput(email);
+    if (!check.valid) {
+      setError(check.error ?? "Masukkan alamat email yang valid.");
+      return;
+    }
+    try {
+      await resendConfirmation(email);
+      setCanResendConfirmation(false);
+      setNotice("Email konfirmasi telah dikirim ulang. Silakan cek kotak masuk Anda.");
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Gagal mengirim ulang email konfirmasi.",
+      );
+    }
   };
 
   const handleSubmit = async () => {
     setError(null);
+    setNotice(null);
+    setCanResendConfirmation(false);
+
+    if (pendingRecovery) {
+      const check = validateNewPasswordInput(password, confirmPassword);
+      if (!check.valid) {
+        setError(check.error ?? "Kata sandi baru belum valid.");
+        return;
+      }
+      try {
+        await completePasswordRecovery(password, confirmPassword);
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error ? err.message : "Gagal menyimpan kata sandi baru.",
+        );
+      }
+      return;
+    }
+
+    if (mode === "forgot") {
+      const check = validateEmailInput(email);
+      if (!check.valid) {
+        setError(check.error ?? "Masukkan alamat email yang valid.");
+        return;
+      }
+      try {
+        await requestPasswordReset(email);
+        setNotice("Tautan atur ulang kata sandi telah dikirim ke email Anda.");
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error ? err.message : "Gagal mengirim tautan reset kata sandi.",
+        );
+      }
+      return;
+    }
 
     if (mode === "signup") {
       const check = validateSignUpInput({ name, email, password, confirmPassword });
@@ -70,7 +145,13 @@ export function AuthScreen() {
       try {
         await signUp({ name, email, password, confirmPassword });
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Pendaftaran gagal. Coba lagi.");
+        const msg = err instanceof Error ? err.message : "Pendaftaran gagal. Coba lagi.";
+        if (msg.toLowerCase().includes("konfirmasi")) {
+          setNotice(msg);
+          setCanResendConfirmation(true);
+        } else {
+          setError(msg);
+        }
       }
       return;
     }
@@ -83,11 +164,16 @@ export function AuthScreen() {
     try {
       await login({ email, password });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Gagal masuk. Coba lagi.");
+      const msg = err instanceof Error ? err.message : "Gagal masuk. Coba lagi.";
+      setError(msg);
+      if (msg.toLowerCase().includes("konfirmasi")) {
+        setCanResendConfirmation(true);
+      }
     }
   };
 
-  const isSignUp = mode === "signup";
+  const isSignUp = !pendingRecovery && mode === "signup";
+  const isForgot = !pendingRecovery && mode === "forgot";
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
@@ -109,9 +195,13 @@ export function AuthScreen() {
             </View>
             <Text style={styles.brand}>Meno</Text>
             <Text style={styles.subtitle}>
-              {isSignUp
-                ? "Buat akun lokal untuk mulai mencatat perjalanan bacaanmu."
-                : "Masuk untuk melanjutkan bacaan Kitab Suci harianmu."}
+              {pendingRecovery
+                ? "Masukkan kata sandi baru untuk akun Meno Anda."
+                : isForgot
+                  ? "Masukkan email terdaftar untuk menerima tautan atur ulang kata sandi."
+                  : isSignUp
+                    ? "Buat akun untuk mulai mencatat perjalanan bacaanmu."
+                    : "Masuk untuk melanjutkan bacaan Kitab Suci harianmu."}
             </Text>
           </View>
 
@@ -153,56 +243,74 @@ export function AuthScreen() {
               </View>
             ) : null}
 
-            <View style={styles.field}>
-              <Text style={styles.label}>EMAIL</Text>
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder="nama@contoh.com"
-                placeholderTextColor={colors.stone}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                accessibilityLabel="Email"
-                style={styles.input}
-              />
-            </View>
-
-            <View style={styles.field}>
-              <View style={styles.labelRow}>
-                <Text style={styles.label}>KATA SANDI</Text>
-                <Pressable
-                  onPress={() => setShowPassword((prev) => !prev)}
-                  accessibilityRole="button"
-                  accessibilityLabel={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                >
-                  <Text style={styles.toggleText}>
-                    {showPassword ? "Sembunyikan" : "Tampilkan"}
-                  </Text>
-                </Pressable>
-              </View>
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                onFocus={scrollToEndSoon}
-                placeholder={isSignUp ? "Minimal 6 karakter" : "Masukkan kata sandi"}
-                placeholderTextColor={colors.stone}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType={isSignUp ? "next" : "done"}
-                onSubmitEditing={() => {
-                  if (!isSignUp) void handleSubmit();
-                }}
-                accessibilityLabel="Kata sandi"
-                style={styles.input}
-              />
-            </View>
-
-            {isSignUp ? (
+            {!pendingRecovery ? (
               <View style={styles.field}>
-                <Text style={styles.label}>KONFIRMASI KATA SANDI</Text>
+                <Text style={styles.label}>EMAIL</Text>
+                <TextInput
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="nama@contoh.com"
+                  placeholderTextColor={colors.stone}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  accessibilityLabel="Email"
+                  style={styles.input}
+                />
+              </View>
+            ) : null}
+
+            {!isForgot ? (
+              <View style={styles.field}>
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>
+                    {pendingRecovery ? "KATA SANDI BARU" : "KATA SANDI"}
+                  </Text>
+                  <Pressable
+                    onPress={() => setShowPassword((prev) => !prev)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                  >
+                    <Text style={styles.toggleText}>
+                      {showPassword ? "Sembunyikan" : "Tampilkan"}
+                    </Text>
+                  </Pressable>
+                </View>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  onFocus={scrollToEndSoon}
+                  placeholder={isSignUp || pendingRecovery ? "Minimal 6 karakter" : "Masukkan kata sandi"}
+                  placeholderTextColor={colors.stone}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType={isSignUp || pendingRecovery ? "next" : "done"}
+                  onSubmitEditing={() => {
+                    if (!isSignUp && !pendingRecovery) void handleSubmit();
+                  }}
+                  accessibilityLabel="Kata sandi"
+                  style={styles.input}
+                />
+                {!isSignUp && !pendingRecovery ? (
+                  <Pressable
+                    onPress={() => switchMode("forgot")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Lupa kata sandi"
+                    style={styles.forgotLinkWrap}
+                  >
+                    <Text style={styles.toggleText}>Lupa kata sandi?</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+
+            {isSignUp || pendingRecovery ? (
+              <View style={styles.field}>
+                <Text style={styles.label}>
+                  {pendingRecovery ? "KONFIRMASI KATA SANDI BARU" : "KONFIRMASI KATA SANDI"}
+                </Text>
                 <TextInput
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
@@ -220,37 +328,81 @@ export function AuthScreen() {
               </View>
             ) : null}
 
+            {notice ? (
+              <View
+                style={styles.noticeBox}
+                accessibilityLiveRegion="polite"
+                accessibilityLabel="Pesan status"
+              >
+                <Text style={styles.noticeText}>{notice}</Text>
+              </View>
+            ) : null}
+
             {error ? (
               <View style={styles.errorBox} accessibilityRole="alert">
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             ) : null}
 
+            {canResendConfirmation ? (
+              <Pressable
+                onPress={() => void handleResendConfirmation()}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel="Kirim ulang email konfirmasi"
+                style={styles.resendWrap}
+              >
+                <Text style={styles.footerLink}>Kirim ulang email konfirmasi</Text>
+              </Pressable>
+            ) : null}
+
             <Button
               variant="gold"
               disabled={busy}
               onPress={() => void handleSubmit()}
-              accessibilityLabel={isSignUp ? "Daftar akun baru" : "Masuk ke akun"}
+              accessibilityLabel={
+                pendingRecovery
+                  ? "Simpan kata sandi baru"
+                  : isForgot
+                    ? "Kirim tautan reset kata sandi"
+                    : isSignUp
+                      ? "Daftar akun baru"
+                      : "Masuk ke akun"
+              }
             >
               {busy
                 ? "Memproses..."
-                : isSignUp
-                  ? "Buat Akun"
-                  : "Masuk"}
+                : pendingRecovery
+                  ? "Simpan Kata Sandi Baru"
+                  : isForgot
+                    ? "Kirim Tautan Reset"
+                    : isSignUp
+                      ? "Buat Akun"
+                      : "Masuk"}
             </Button>
           </Card>
 
           <View style={styles.footerRow}>
             <Text style={styles.footerText}>
-              {isSignUp ? "Sudah punya akun?" : "Belum punya akun?"}
+              {pendingRecovery
+                ? "Batal atur ulang?"
+                : isForgot
+                  ? "Sudah ingat kata sandi?"
+                  : isSignUp
+                    ? "Sudah punya akun?"
+                    : "Belum punya akun?"}
             </Text>
             <Pressable
-              onPress={() => switchMode(isSignUp ? "login" : "signup")}
+              onPress={() => switchMode(pendingRecovery || isForgot || isSignUp ? "login" : "signup")}
               accessibilityRole="button"
-              accessibilityLabel={isSignUp ? "Pindah ke halaman Masuk" : "Pindah ke halaman Daftar"}
+              accessibilityLabel={
+                pendingRecovery || isForgot || isSignUp
+                  ? "Pindah ke halaman Masuk"
+                  : "Pindah ke halaman Daftar"
+              }
             >
               <Text style={styles.footerLink}>
-                {isSignUp ? "Masuk di sini" : "Daftar sekarang"}
+                {pendingRecovery || isForgot || isSignUp ? "Masuk di sini" : "Daftar sekarang"}
               </Text>
             </Pressable>
           </View>
@@ -377,6 +529,28 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.coralInk,
     textAlign: "center",
+  },
+  noticeBox: {
+    backgroundColor: colors.mintTint,
+    borderRadius: radius.md,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.mint,
+  },
+  noticeText: {
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.mintInk,
+    textAlign: "center",
+  },
+  forgotLinkWrap: {
+    alignSelf: "flex-end",
+    paddingTop: 2,
+  },
+  resendWrap: {
+    alignSelf: "center",
+    paddingVertical: 2,
   },
   footerRow: {
     flexDirection: "row",

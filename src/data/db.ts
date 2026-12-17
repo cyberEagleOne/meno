@@ -92,7 +92,7 @@ export async function initProgressDb(): Promise<void> {
   }
 }
 
-/** Clears reading progress and user-specific preferences for a newly registered account. */
+/** Clears reading progress, cached notes, and user-specific preferences for a newly registered account. */
 export async function resetUserReadingData(): Promise<void> {
   const sql = getSqlDriver();
   await sql.exec(`
@@ -103,6 +103,7 @@ export async function resetUserReadingData(): Promise<void> {
     DELETE FROM verse_highlights;
     DELETE FROM verse_favorites;
     DELETE FROM chapter_verse_totals;
+    DELETE FROM reading_notes_cache;
     DELETE FROM app_settings WHERE key IN ('meno_tour_completed', 'app_lock_enabled');
   `);
 }

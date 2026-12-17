@@ -80,6 +80,7 @@ export function createMemoryDriver(seed?: MemorySeed): MemoryDriver {
       updated_at: string;
     }
   >();
+  const appSettings = new Map<string, string>();
   const execLog: string[] = [];
   let runCount = 0;
   let failureRun: number | null = null;
@@ -125,9 +126,14 @@ export function createMemoryDriver(seed?: MemorySeed): MemoryDriver {
       if (/^\s*PRAGMA/i.test(sql) || /CREATE TABLE IF NOT EXISTS/i.test(sql)) return;
       unsupported(sql);
     },
-    async getFirst<T>(sql: string): Promise<T | null> {
+    async getFirst<T>(sql: string, ...params: unknown[]): Promise<T | null> {
       if (/FROM last_read/i.test(sql)) return lastRead as unknown as T | null;
       if (/FROM reading_goal/i.test(sql)) return readingGoal as unknown as T | null;
+      if (/FROM app_settings WHERE key = \?/i.test(sql)) {
+        const [key] = params as [string];
+        const value = appSettings.get(key);
+        return (value !== undefined ? { value } : null) as unknown as T | null;
+      }
       unsupported(sql);
     },
     async getAll<T>(sql: string): Promise<T[]> {
@@ -198,6 +204,22 @@ export function createMemoryDriver(seed?: MemorySeed): MemoryDriver {
       }
       if (/DELETE FROM reading_notes_cache/i.test(sql)) {
         readingNotesCache.clear();
+        return;
+      }
+      if (/INSERT INTO app_settings/i.test(sql)) {
+        const [key, value] = params as [string, string];
+        appSettings.set(key, value);
+        return;
+      }
+      if (/DELETE FROM app_settings WHERE key IN/i.test(sql)) {
+        for (const key of params as string[]) {
+          appSettings.delete(key);
+        }
+        return;
+      }
+      if (/DELETE FROM app_settings WHERE key = \?/i.test(sql)) {
+        const [key] = params as [string];
+        appSettings.delete(key);
         return;
       }
       unsupported(sql);
