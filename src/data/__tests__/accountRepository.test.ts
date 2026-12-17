@@ -136,7 +136,7 @@ describe("accountRepository", () => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
       authCalls.push({ url, authHeader: headers.Authorization });
 
-      if (url.endsWith("/auth/v1/signup")) {
+      if (url.includes("/auth/v1/signup")) {
         const body = JSON.parse(String(init?.body)) as {
           email: string;
           password: string;
